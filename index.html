@@ -214,6 +214,7 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
 #setx{top:calc(8px + env(safe-area-inset-top));right:10px;width:32px;height:32px}
 #setx small{display:none}
 }
+.spark{width:100%;height:48px}
 </style>
 </head>
 <body>
@@ -334,7 +335,7 @@ function admit(r,c){
   if(c.after)send(c,c.after);
 }
 function flooding(c,type){
-  if(!['msg','act','mod','typing','fr','boost','hi','visit','pay'].includes(type))return false;
+  if(!['msg','act','mod','typing','fr','boost','hi','visit','pay','trade'].includes(type))return false;
   if(Date.now()-(c.since5||0)>5000){c.since5=Date.now();c.count=0}
   return ++c.count>25;
 }
@@ -361,11 +362,13 @@ function wire(r,c){
 function handle(r,c,d){
   if(c.gone)return;
   if(d.t==='pay')return receive(c,d);
+  if(d.t==='trade')return onTrade(c,d);
+  if(d.t==='traded')return onTraded(c,d);
   if(d.t==='paid')return confirmPaid(c,d);
   if(d.t==='ping'){c.voice=String(d.vc||'');c.fx=String(d.fx||'');c.bio=String(d.bio||'').slice(0,120)}
   if(d.t==='list'&&r.kind==='lobby'){
     c.list=(Array.isArray(d.list)?d.list:[]).slice(0,5).filter(l=>l&&/^[a-z0-9]{1,8}$/.test(l.code)&&!saved.servers.some(x=>x.own&&x.code===l.code))
-      .map(l=>({code:l.code,name:String(l.name).slice(0,30),desc:String(l.desc).slice(0,120),members:+l.members||0,boosts:+l.boosts||0}));
+      .map(l=>({code:l.code,name:String(l.name).slice(0,30),desc:String(l.desc).slice(0,120),members:+l.members||0,boosts:+l.boosts||0,hidden:!!l.hidden,sold:Math.max(0,+l.sold||0),history:Array.isArray(l.history)&&l.history.length?l.history.slice(-20).map(Number):[100]}));
     return;
   }
   if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:r.log})}
@@ -465,6 +468,7 @@ setInterval(()=>{
   if(['disconnected','failed','closed'].includes(ice))end();
   voiceTick();
   payout();
+  refreshMarket();
   earn();
   info();
 },1000);
@@ -773,6 +777,7 @@ function apply(){
 }
 function setPref(k,v){saved.prefs[k]=v;store('pc',saved);apply()}
 function shell(nav,body){
+  marketSig='';
   $('setnav').replaceChildren(...nav);$('setbody').replaceChildren(...body);
   if(!$('set').open)$('set').showModal();
 }
@@ -862,7 +867,7 @@ function settings(r,who,page='Overview'){
   }else if(page==='Bank'){
     const b=bank(r), to=el('input'), msg=el('p','','1 coin per visit, and 1 diamond a minute for each boost while you are online.');
     to.placeholder='Username to pay (yours or anyone online)';to.maxLength=23;
-    body.push(el('h3','',`🪙 ${b.coins} coins · 💎 ${b.gems} diamonds`),to,
+    body.push(el('p','',`Stock price: 🪙 ${price(market(r).sold)} · ${market(r).sold} shares sold`),el('h3','',`🪙 ${b.coins} coins · 💎 ${b.gems} diamonds`),to,
       button('Withdraw all','Withdraw all',()=>{msg.textContent=withdraw(r,to.value.trim().toLowerCase())||''}),msg);
   }else if(page==='Discovery'){
     const d=el('input');d.placeholder='Describe your server (10+ characters)';d.maxLength=120;d.value=t.desc||'';
@@ -880,17 +885,19 @@ function settings(r,who,page='Overview'){
 }
 // discovery, investing and boosts. coins and diamonds are pretend and live on this device
 const FX={'':['No effect',0],sparkle:['Sparkles',50],glow:['Glow',100],fire:['Fire',150],rainbow:['Rainbow',250]};
-saved.coins??=500;saved.credits??=0;saved.inv??={};saved.owned??=[];saved.fx??='';saved.bio??='';
+saved.coins??=500;saved.credits??=0;saved.inv??={};saved.stocks??={};saved.uid??=rid()+rid();
+for(const k in saved.inv){saved.coins??=500;saved.coins+=saved.inv[k].a;delete saved.inv[k]} // old investments get refunded
+saved.owned??=[];saved.fx??='';saved.bio??='';
 const today=new Date().toDateString();
 if(saved.day&&saved.day!==today)saved.coins+=100;
 saved.day=today;
 function myListings(){
-  return [...rooms.values()].filter(x=>x.kind==='own'&&x.meta.listed)
-    .map(x=>({code:x.code,name:x.label,desc:x.meta.desc,members:x.members.length,boosts:x.meta.boosts||0}));
+  return [...rooms.values()].filter(x=>x.kind==='own'&&(x.meta.listed||market(x).sold>0))
+    .map(x=>({code:x.code,name:x.label,desc:x.meta.desc,members:x.members.length,boosts:x.meta.boosts||0,hidden:!x.meta.listed,sold:market(x).sold,history:market(x).history.slice(-20)}));
 }
 function listings(){
   const all=new Map(), lobby=rooms.get('lobby');
-  if(lobby)lobby.conns.forEach(c=>(c.list||[]).forEach(l=>all.set(l.code,l)));
+  if(lobby)lobby.conns.forEach(c=>(c.list||[]).forEach(l=>all.set(l.code,{...l,c})));
   return all;
 }
 let paidAt=Date.now();
@@ -898,9 +905,9 @@ function payout(){
   if(Date.now()-paidAt<60000)return;
   paidAt=Date.now();
   const on=listings();
-  for(const code in saved.inv){
+  for(const code in saved.stocks){
     const l=on.get(code);
-    if(l)saved.credits+=Math.ceil(saved.inv[code].a/50*(1+l.boosts/10));
+    if(l)saved.credits+=Math.ceil(saved.stocks[code].q*2*(1+l.boosts/10));
   }
   store('pc',saved);
 }
@@ -909,31 +916,85 @@ function joinCode(code,name){
   $('set').close();show(rooms.get(code));
 }
 function boost(r){
-  if(saved.credits<100)return note('You need 100 diamonds to boost. Invest through Discover to earn them.');
+  if(saved.credits<100)return note('You need 100 diamonds to boost. Buy stocks in Discover to earn them.');
   const c=r.conns.get(r.keeper);
   if(!c||!c.open)return note('The owner is offline.');
   saved.credits-=100;store('pc',saved);send(c,{t:'boost'});note('You boosted '+r.label+'!');
 }
+// stocks: the owner's device keeps the market. each share bought raises the price by 10
+let order, marketSig='';
+const price=n=>100+10*n;
+function market(r){
+  if(!r.mkt){r.mkt={sold:0,holders:{},history:[100]};try{r.mkt=JSON.parse(localStorage['mkt:'+r.code])||r.mkt}catch(e){}}
+  return r.mkt;
+}
+function placeOrder(side,l){
+  if(order&&Date.now()-order.at<5000)return;
+  order={side,code:l.code,c:l.c,name:l.name,max:price(l.sold),at:Date.now()};
+  send(l.c,{t:'trade',side,code:l.code,uid:saved.uid,max:order.max});
+}
+function onTrade(c,d){
+  const r=rooms.get(String(d.code));
+  if(!r||r.kind!=='own')return;
+  const m=market(r), id='u'+String(d.uid).slice(0,20), held=m.holders[id]||0, buy=d.side==='buy';
+  if(buy?(!r.meta.listed||price(m.sold)>+d.max):held<1)return;
+  const cost=price(buy?m.sold:m.sold-1), step=buy?1:-1;
+  m.sold+=step;m.holders[id]=held+step;m.history=[...m.history,price(m.sold)].slice(-50);
+  store('mkt:'+r.code,m);
+  send(c,{t:'traded',code:r.code,side:buy?'buy':'sell',price:cost});
+}
+function onTraded(c,d){
+  const o=order, cost=+d.price;
+  if(!o||o.c!==c||o.code!==d.code||o.side!==d.side||!(cost>=0)||(o.side==='buy'&&cost>o.max))return;
+  order=null;
+  const x=saved.stocks[o.code]||{n:o.name,q:0,paid:0};
+  if(o.side==='buy'){saved.coins-=cost;x.q++;x.paid+=cost}
+  else{saved.coins+=cost;x.paid-=x.paid/x.q;x.q--}
+  if(x.q>0)saved.stocks[o.code]=x;else delete saved.stocks[o.code];
+  store('pc',saved);
+}
+function spark(h){
+  const make=t=>document.createElementNS('http://www.w3.org/2000/svg',t), svg=make('svg'), line=make('polyline');
+  const v=h.length>1?h:[h[0],h[0]], low=Math.min(...v), range=Math.max(...v)-low||1;
+  svg.setAttribute('viewBox','0 0 100 30');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('class','spark');
+  line.setAttribute('points',v.map((y,i)=>`${i/(v.length-1)*100},${28-(y-low)/range*26}`).join(' '));
+  line.setAttribute('fill','none');line.setAttribute('stroke',v.at(-1)>=v[0]?'#23a55a':'#fa777c');
+  line.setAttribute('stroke-width','2');line.setAttribute('vector-effect','non-scaling-stroke');
+  svg.append(line);return svg;
+}
+const marketState=()=>JSON.stringify([[...listings().values(),...myListings()].map(l=>[l.code,l.sold]),saved.coins,saved.stocks]);
+function refreshMarket(){
+  if(marketSig&&$('set').open&&marketState()!==marketSig)discover('Stock market');
+}
 function discover(page='Servers'){
   const card=(...kids)=>{const d=el('div','card');d.append(...kids);return d};
-  const body=[el('h2','',page),el('p','',`🪙 ${saved.coins} coins · 💎 ${saved.credits} diamonds`)];
+  const body=[el('h2','',page),el('p','',`🪙 ${saved.coins} coins · 💎 ${saved.credits} diamonds`)], on=listings();
   if(page==='Servers'){
-    const all=[...listings().values()].sort((a,b)=>b.boosts-a.boosts);
+    const all=[...on.values()].filter(l=>!l.hidden).sort((a,b)=>b.boosts-a.boosts);
     if(!all.length)body.push(el('p','','No discoverable servers are online right now.'));
-    for(const l of all){
-      const invest=button('Invest 100 coins','Invest',()=>{
-        saved.coins-=100;saved.inv[l.code]={n:l.name,a:(saved.inv[l.code]?.a||0)+100};store('pc',saved);discover(page);
-      });
-      invest.disabled=saved.coins<100;
-      body.push(card(el('b','',l.name+(l.boosts?' 🚀'+l.boosts:'')),el('p','',l.desc),el('small','',l.members+' online'),
-        button(rooms.has(l.code)?'Open':'Join','Join server',()=>joinCode(l.code,l.name)),invest));
-    }
+    for(const l of all)body.push(card(el('b','',l.name+(l.boosts?' 🚀'+l.boosts:'')),el('p','',l.desc),
+      el('small','',`${l.members} online · stock 🪙 ${price(l.sold)}`),
+      button(rooms.has(l.code)?'Open':'Join','Join server',()=>joinCode(l.code,l.name))));
   }else{
-    body.push(el('p','','Each 100 coins earns 2 diamonds a minute while that server is online. Boosts raise the rate.'));
-    for(const [code,v] of Object.entries(saved.inv))body.push(card(el('b','',v.n),el('small','',v.a+' coins invested'),
-      button('Withdraw','Withdraw',()=>{saved.coins+=v.a;delete saved.inv[code];store('pc',saved);discover(page)})));
+    body.push(el('p','','Prices rise by 10 for each share bought and fall when shares are sold. Each share earns 2 diamonds a minute while its server is online.'));
+    const all=[...on.values(),...myListings()];
+    for(const l of all){
+      const x=saved.stocks[l.code], now=price(l.sold);
+      const kids=[el('b','',`${l.name}: 🪙 ${now}`),spark(l.history),
+        el('small','',`${l.sold} shares sold`+(x?` · you own ${x.q}, bought for ${Math.round(x.paid)}, worth about ${now*x.q-5*x.q*(x.q+1)}`:''))];
+      if(l.c){
+        const buy=button(`Buy for ${now}`,'Buy a share',()=>placeOrder('buy',l));
+        const sell=button(`Sell for ${now-10}`,'Sell a share',()=>placeOrder('sell',l));
+        buy.disabled=saved.coins<now||l.hidden;sell.disabled=!x;kids.push(buy,sell);
+      }else kids.push(el('small','','This is your server.'));
+      body.push(card(...kids));
+    }
+    for(const [code,x] of Object.entries(saved.stocks))if(!on.has(code))
+      body.push(card(el('b','',x.n),el('small','',`${x.q} shares. The owner is offline, so you can’t trade right now.`)));
+    if(!all.length&&!Object.keys(saved.stocks).length)body.push(el('p','','No stocks are online right now.'));
   }
-  shell([el('h4','','Discover'),...['Servers','My investments'].map(n=>button(n,n,()=>discover(n),n===page?'on':''))],body);
+  shell([el('h4','','Discover'),...['Servers','Stock market'].map(n=>button(n,n,()=>discover(n),n===page?'on':''))],body);
+  if(page==='Stock market')marketSig=marketState();
 }
 function profile(r,n){
   const m=r.members.find(x=>x[1]===n)||[], me=n===saved.name, fx=me?saved.fx:m[3], d=el('div');
@@ -1030,7 +1091,7 @@ addEventListener('storage',e=>{
   const n=JSON.parse(e.newValue);
   if(n.hash===saved.hash)Object.assign(saved,n);
 });
-const DATA=/^(pc$|mine$|log:|meta:|bank:)/;
+const DATA=/^(pc$|mine$|log:|meta:|bank:|mkt:)/;
 function backup(){
   rooms.forEach(r=>{if(r.kind!=='lobby')keep(r)});
   const data={};
