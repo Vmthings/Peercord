@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e1f22">
+<title>Peercord</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+body{height:100vh;height:100dvh;display:grid;grid-template-columns:72px 230px 1fr 210px;grid-template-rows:100%;background:#313338;color:#dbdee1;font:15px/1.4 'gg sans','Noto Sans',system-ui,sans-serif}
+button,input{font:inherit;color:inherit;border:0}
+button{cursor:pointer;background:none}
+button:focus-visible{outline:2px solid #00a8fc}
+#rail{background:#1e1f22;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;overflow:auto}
+#rail button{flex:none;width:48px;height:48px;border-radius:50%;background:#313338;font-weight:700}
+#rail button:hover,#rail button.on{border-radius:16px;background:#5865f2;color:#fff}
+#side{background:#2b2d31;padding:14px}
+#side h2{font-size:16px;color:#fff;margin-bottom:16px}
+.chan{background:#404249;border-radius:4px;padding:6px 8px;color:#fff}
+#status,#mem h3{font-size:13px;color:#949ba4;margin-top:14px}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{display:flex;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid #1e1f22;font-weight:700}
+#code{font-weight:400;color:#00a8fc}
+#msgs{flex:1;overflow:auto;padding:8px 16px}
+.msg{display:grid;grid-template-columns:40px 1fr;column-gap:12px;margin-top:14px}
+.msg.same{margin-top:2px}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700}
+.msg.same .av{height:0;visibility:hidden}
+.who{font-weight:600}.who small{color:#949ba4;font-weight:400;margin-left:8px}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere}
+form{padding:0 16px 20px}
+#in{width:100%;background:#383a40;border-radius:8px;padding:11px 14px}
+#mem{background:#2b2d31;padding:0 12px;overflow:auto}
+#mem div{display:flex;gap:8px;align-items:center;margin-top:10px}
+#mem div:before{content:"";width:9px;height:9px;border-radius:50%;background:#23a55a}
+.txt,#in{font-family:'Anthropic Serif','Source Serif 4',Georgia,serif}
+#pop{margin:auto;width:min(400px,92vw);border:0;border-radius:8px;padding:0;background:#313338;color:#dbdee1}
+#pop::backdrop{background:#000a}
+#pop form{padding:20px;display:grid;gap:14px}
+#pop h2{font-size:18px}
+#pop input{width:100%;background:#1e1f22;border-radius:4px;padding:10px 12px}
+#pop div{display:flex;flex-direction:row-reverse;gap:8px}
+#pop button{padding:8px 18px;border-radius:4px}
+#pok{background:#5865f2;color:#fff}
+#pok.red{background:#da373c}
+#auth{position:fixed;inset:0;display:grid;place-items:center;background:#5865f2;z-index:5}
+#auth[hidden]{display:none}
+#card{background:#313338;padding:28px;border-radius:8px;width:min(380px,92vw);display:grid;gap:14px;text-align:center}
+#card input{background:#1e1f22;border-radius:4px;padding:10px 12px;width:100%}
+#card input[type=range]{padding:0;accent-color:hsl(var(--h,235) 70% 60%)}
+#go{background:#5865f2;color:#fff;border-radius:4px;padding:10px;font-weight:600}
+#wipe,#swap{color:#00a8fc;font-size:13px}
+#err{color:#fa777c}
+@media(max-width:760px){body{grid-template-columns:64px 1fr}#side,#mem{display:none}}
+.msg.hit{background:#444037;box-shadow:-3px 0 #f0b232}
+#rail button{position:relative}
+#rail button[data-n]:after{content:attr(data-n);position:absolute;right:0;bottom:0;min-width:18px;border-radius:9px;background:#f23f43;color:#fff;font-size:11px}
+#mem span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mem div.off:before{background:#80848e}
+#code{margin-left:auto}
+#callbar{display:flex;gap:12px;padding:8px 16px;background:#1a7f46;color:#fff}
+#callbar span{flex:1}
+#callbar[hidden],#people{display:none}
+@media(max-width:760px){#people{display:block}#mem.open{display:block;position:fixed;inset:0 0 0 auto;width:260px;z-index:3}}
+.msg{position:relative}
+.bar{display:none;position:absolute;right:0;top:-14px;background:#2b2d31;border-radius:6px}
+.msg:hover .bar,.msg:focus-within .bar{display:flex}
+.bar button,.re button{padding:2px 6px}
+.re button{background:#373a5c;border-radius:6px;margin-right:4px}
+.quote{display:block;color:#949ba4}
+code{background:#1e1f22;padding:0 4px}
+.spoil{background:#111;color:transparent}
+#chans button{padding:6px 8px;border-radius:4px;color:#949ba4;flex:1;text-align:left}
+#chans .on{background:#404249;color:#fff}
+#chans div{display:flex}
+#typing{min-height:20px;padding:0 16px;font-size:13px;color:#949ba4}
+#set{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#313338;color:#dbdee1}
+#set[open]{display:grid;grid-template-columns:minmax(140px,34%) 1fr;grid-template-rows:100%}
+#setnav{display:flex;flex-direction:column;align-items:flex-end;gap:2px;overflow:auto;padding:48px 8px;background:#2b2d31}
+#setnav>*{flex:none;width:190px;max-width:100%}
+#setnav h4{padding:4px 10px;font-size:12px;text-transform:uppercase;color:#949ba4}
+#setnav button{text-align:left;padding:6px 10px;border-radius:4px;color:#b5bac1}
+#setnav button:hover,#setnav button.on{background:#404249;color:#fff}
+#setnav button.red{color:#fa777c}
+#setnav hr{border:0;border-top:1px solid #3f4147;margin:8px 0}
+#setmain{overflow:auto;padding:48px 80px 48px 36px}
+#setbody{display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:640px}
+#setbody h2{font-size:20px;color:#fff}
+#setbody h3{margin-top:12px;font-size:12px;text-transform:uppercase;color:#b5bac1}
+#setbody fieldset{width:100%;padding:8px 14px;border:1px solid #3f4147;border-radius:8px}
+#setbody button{padding:7px 16px;border-radius:4px;background:#5865f2;color:#fff}
+#setbody input:not([type]){width:100%;padding:10px;border-radius:4px;background:#1e1f22}
+#setbody input[type=range]{width:100%;accent-color:#5865f2}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:10px 0;border-bottom:1px solid #3f4147}
+.opt input[type=checkbox]{appearance:none;position:relative;flex:none;width:40px;height:24px;border-radius:12px;background:#80848e;cursor:pointer}
+.opt input[type=checkbox]:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.opt input:checked[type=checkbox]{background:#23a55a}
+.opt input[type=checkbox]:checked:after{left:19px}
+.radio{display:flex;gap:12px;width:100%;padding:12px;border-radius:4px;background:#2b2d31}
+.demo{display:flex;flex-wrap:wrap;align-items:center;gap:16px;width:100%;padding:16px;border:1px solid #1e1f22;border-radius:8px;background:#2b2d31}
+.demo a{color:#00a8fc}
+#setx{position:fixed;top:44px;right:28px;width:36px;height:36px;border:2px solid #80848e;border-radius:50%;color:#b5bac1}
+#setx small{position:absolute;top:38px;left:0;width:100%;font-size:11px;font-weight:700}
+.midnight,.midnight #rail,.midnight #panel{background:#000}
+.midnight #side,.midnight #mem{background:#0c0c0e}
+.compact .msg{grid-template-columns:1fr;margin-top:2px}
+.compact .msg>.av{display:none}
+.underline .txt a{text-decoration:underline}
+.showspoil .spoil,.showspoil .spoil *{color:inherit}
+@media(max-width:760px){#set[open]{grid-template-columns:128px 1fr}#setnav{padding:16px 6px}#setmain{padding:70px 14px 24px}#setx{top:12px;right:14px}}
+#mem div{flex-wrap:wrap}
+@media(max-width:760px){#side.open{display:block;position:fixed;inset:0 auto 0 64px;width:230px;z-index:3;overflow:auto}}
+#side{overflow:auto}
+.vm{display:block;padding-left:28px;color:#949ba4}
+@media(max-width:760px){#chname:before{content:"☰ "}}
+body{grid-template-columns:72px 240px 1fr 240px}
+#rail hr{flex:none;width:32px;border:1px solid #35363c}
+#rail .green{color:#23a55a;font-size:20px}
+#rail button.green:hover{background:#23a55a;color:#fff}
+#rail button.on:before{content:"";position:absolute;left:-12px;top:8px;width:8px;height:32px;border-radius:4px;background:#fff}
+#side{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
+#side h2{flex:none;margin:0;padding:12px 16px;border-bottom:1px solid #1e1f22;cursor:pointer}
+#chans{flex:1;overflow:auto;padding:8px}
+#chans .cat{align-items:center;margin-top:12px;font-size:13px;color:#949ba4}
+.cat span{flex:1;padding-left:4px}
+#chans .cat button{flex:none}
+#status{margin:0;padding:0 12px 4px}
+#panel{display:flex;align-items:center;gap:8px;padding:8px;background:#232428}
+#panel .av{width:32px;height:32px;flex:none;font-style:normal}
+#me{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+header{align-items:center;gap:12px;flex:none;height:48px;padding:0 12px}
+#topic{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:1px solid #4e5058;padding-left:12px;font-size:13px;font-weight:400;color:#949ba4}
+#search{width:140px;background:#1e1f22;border-radius:4px;padding:3px 8px;font-size:13px;font-weight:400}
+#msgs{padding:0 0 16px}
+.msg{margin-top:16px;padding:2px 16px}
+.msg.same{margin-top:0}
+.msg:hover:not(.hit){background:#2e3035}
+.msg.hit{box-shadow:inset 2px 0 #f0b232}
+.bar{right:16px}
+.date{display:flex;align-items:center;gap:8px;margin:16px 16px 0;font-size:12px;color:#949ba4}
+.date:before,.date:after{content:"";flex:1;border-top:1px solid #3f4147}
+#form{display:flex;align-items:center;gap:8px;position:relative;margin:0 16px 20px;padding:0 12px;background:#383a40;border-radius:8px}
+#in{flex:1;min-width:0;background:none;padding:11px 0}
+#emo{font-size:20px}
+#picker{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;position:absolute;right:0;bottom:52px;padding:10px;background:#2b2d31;border-radius:8px;font-size:22px;box-shadow:0 4px 16px #0008}
+#picker[hidden]{display:none}
+#mem{padding:0 8px}
+#mem h3{margin:16px 8px 4px}
+#mem div{gap:10px;margin:0;padding:5px 8px;border-radius:4px}
+#mem div:hover{background:#35373c}
+#mem div:before{content:none}
+#mem .av{position:relative;flex:none;width:32px;height:32px;font-style:normal;font-size:13px}
+#mem .av:after{content:"";position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;border:3px solid #2b2d31;border-radius:50%;background:#23a55a}
+#mem .off{opacity:.45}
+#mem .off .av:after{background:#80848e}
+.acts{display:none;flex-basis:100%;gap:8px;padding-left:42px}
+#mem div:hover .acts,#mem div:focus-within .acts{display:flex}
+@media(max-width:760px){body{grid-template-columns:64px 1fr}#side.open{display:flex}#topic{display:none}#search{width:80px}}
+textarea{font:inherit;color:inherit;border:0;outline:0;resize:none}
+#in{max-height:160px}
+#send{font-size:18px;color:#8b94ff}
+.msg>div{min-width:0}
+.txt h1,.txt h2,.txt h3{margin:8px 0 4px;line-height:1.25;color:#fff}
+.txt h1{font-size:24px}.txt h2{font-size:20px}.txt h3{font-size:16px}
+.txt ul,.txt ol{padding-left:24px}
+.sub{display:block;font-size:12px;color:#949ba4}
+blockquote{border-left:4px solid #4e5058;padding-left:12px}
+pre{background:#2b2d31;border:1px solid #1e1f22;border-radius:4px;padding:8px;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consolas,monospace}
+.txt a{color:#00a8fc;text-decoration:none}
+.spoil *{color:transparent;background:none}
+#ptitle{overflow-wrap:anywhere}
+.card{display:flex;flex-wrap:wrap;gap:8px;width:100%;padding:14px;border-radius:8px;background:#2b2d31}
+.card>b,.card>p,.card>small{width:100%}
+#setbody button:disabled{opacity:.4}
+#side h2.boosted{background:linear-gradient(90deg,#5b2a86,#9b4dca)}
+#prof{margin:auto;width:min(340px,92vw);border:0;border-radius:12px;padding:20px;background:#232428;color:#dbdee1;overflow-wrap:anywhere}
+#prof form{padding:16px 0 0}
+.fx-glow{color:#fff;text-shadow:0 0 6px #5865f2,0 0 14px #5865f2}
+.fx-fire{color:#ffb347;text-shadow:0 0 8px #ff4500}
+.fx-rainbow{background:linear-gradient(90deg,#f66,#fc6,#6f6,#6cf,#c6f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fx-sparkle:before,.fx-sparkle:after{content:" ✨ "}
+#shade,#sbtn{display:none}
+#auth{overflow:auto}
+@media(pointer:coarse){
+.bar button,.acts button{padding:8px 9px;font-size:17px}
+.re button{padding:5px 10px}
+#chans button{padding:10px 8px}
+#panel button,#emo,#send{padding:6px 8px}
+}
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){
+body{grid-template-columns:100%;overflow:hidden}
+input,textarea{font-size:16px!important}
+#rail,#side,#side.open,#mem,#mem.open{position:fixed;top:0;bottom:0;z-index:3;padding-top:env(safe-area-inset-top);transition:transform .2s}
+#rail{left:0;width:72px;transform:translateX(-100%)}
+#side,#side.open{display:flex;left:72px;right:auto;width:min(260px,calc(100% - 72px));transform:translateX(calc(-100% - 72px))}
+#mem,#mem.open{display:block;left:auto;right:0;width:min(280px,85%);transform:translateX(100%)}
+#side.open,#mem.open,body:has(#side.open) #rail{transform:none}
+body:has(#side.open) #shade,body:has(#mem.open) #shade{display:block;position:fixed;inset:0;z-index:2;background:#0009}
+header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:calc(48px + env(safe-area-inset-top))}
+#chname{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+#chname:before{content:"☰ "}
+.unread #chname:after{content:" 🔴";font-size:10px}
+#code{margin:0;font-size:12px}
+#people,#sbtn{display:block}
+#topic,#search{display:none}
+.searching #search{display:block;position:absolute;top:100%;left:8px;right:8px;width:auto;z-index:1;padding:10px}
+#form{margin:0 8px calc(8px + env(safe-area-inset-bottom))}
+#set[open]{grid-template-columns:100%;grid-template-rows:auto 1fr}
+#setnav{flex-direction:row;align-items:center;overflow-x:auto;padding:calc(8px + env(safe-area-inset-top)) 56px 8px 8px}
+#setnav>*{width:auto;max-width:none;white-space:nowrap}
+#setnav h4,#setnav hr{display:none}
+#setmain{padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
+#setx{top:calc(8px + env(safe-area-inset-top));right:10px;width:32px;height:32px}
+#setx small{display:none}
+}
+</style>
+</head>
+<body>
+<div id="auth"><form id="card">
+  <h2 id="head"></h2>
+  <input id="user" placeholder="Username" aria-label="Username" maxlength="18" autocomplete="username">
+  <input id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+  <label id="colwrap">Avatar colour<input id="col" type="range" max="359" value="235"></label>
+  <button id="go"></button>
+  <button type="button" id="swap"></button>
+  <button type="button" id="wipe">Forgot your password? Wipe this account</button>
+  <p id="err" role="alert"></p>
+</form></div>
+<dialog id="pop" aria-labelledby="ptitle"><form method="dialog">
+  <h2 id="ptitle"></h2>
+  <input id="pin" autocomplete="off" aria-labelledby="ptitle">
+  <div><button id="pok" value="ok"></button><button type="button" id="pno">Cancel</button></div>
+</form></dialog>
+<dialog id="set" aria-label="Settings"><nav id="setnav"></nav><div id="setmain"><div id="setbody"></div></div><button id="setx" aria-label="Close settings">✕<small>ESC</small></button></dialog>
+<dialog id="prof"><div id="pbody"></div><form method="dialog"><button>Close</button></form></dialog>
+<div id="shade"></div>
+<nav id="rail"></nav>
+<aside id="side"><h2 id="title"></h2><div id="chans"></div><p id="status"></p>
+<div id="panel"><i class="av" id="myav"></i><span id="me"></span><button id="pmic" title="Mute or unmute">🎤</button><button id="pset" title="User settings" aria-label="User settings">⚙</button></div></aside>
+<main>
+  <header><button id="chname"></button><span id="topic"></span><button id="code"></button><button id="pinbtn" title="Pinned messages">📌</button><button id="people" aria-label="Members and friends">👥</button><button id="sbtn" aria-label="Search">🔍</button><input id="search" placeholder="Search" aria-label="Search messages"></header>
+  <div id="callbar" hidden><span id="callwho"></span><button id="mute">Mute</button><button id="hang">Hang up</button></div>
+  <audio id="aud" autoplay></audio>
+  <div id="msgs"></div>
+  <div id="typing"></div>
+  <form id="form"><textarea id="in" rows="1" maxlength="1000" placeholder="Message #general" aria-label="Message"></textarea><button type="button" id="emo" aria-label="Emoji">🙂</button><button id="send" aria-label="Send">➤</button><div id="picker" hidden></div></form>
+</main>
+<aside id="mem"></aside>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const CODE=document.currentScript.textContent; // this copy's own source, for the mod check
+const PRE='peercord-v1-k7q2-', DOOR=PRE+'lobby', SWAP=10000;
+const $=id=>document.getElementById(id);
+const rid=()=>Math.random().toString(36).slice(2,8);
+let saved={name:'guest-'+rid().slice(0,4),servers:[]};
+try{saved=JSON.parse(localStorage.pc)||saved}catch(e){}
+let restoring=false;
+const store=(k,v)=>{if(restoring)return;try{localStorage[k]=JSON.stringify(v)}catch(e){}};
+const rooms=new Map();
+let cur, frame;
+const keep=r=>store('log:'+r.key,r.log);
+function drop(r,id){r.conns.delete(id);if(r.kind==='lobby'&&!r.conns.size)keep(r)}
+
+const host=r=>r.peer.open&&r.keeper===r.peer.id;
+const send=(c,d)=>{if(c&&c.open)c.send(d)};
+const cast=(r,d)=>r.conns.forEach(c=>send(c,d));
+
+function openRoom(kind,code,label){
+  const r={kind,code,label,key:code||'lobby',conns:new Map(),log:[],pending:new Map(),
+    keeper:null,term:0,beat:Date.now(),swapAt:0,next:0,members:[],left:0,ch:'general',typing:{},meta:newMeta()};
+  if(kind==='lobby'){r.meta.channels.push('random','gaming');r.meta.voice=[]}
+  if(kind==='own'){try{r.meta=JSON.parse(localStorage['meta:'+code])||r.meta}catch(e){}r.meta.owner=saved.name;r.meta.voice=r.meta.voice||['lounge']}
+  try{r.log=JSON.parse(localStorage['log:'+r.key])||[]}catch(e){}
+  if(kind==='join')try{r.meta=JSON.parse(localStorage['meta:'+code])||r.meta}catch(e){}
+  rooms.set(r.key,r);
+  connect(r);
+  return r;
+}
+
+function connect(r){
+  const p=r.peer=r.kind==='own'?new Peer(PRE+r.code):new Peer();
+  p.on('open',()=>{
+    if(r.kind==='own')take(r,1);
+    if(r.kind==='join'){r.keeper=PRE+r.code;dial(r,r.keeper)}
+    if(r.kind==='lobby')knock(r);
+  });
+  p.on('connection',c=>wire(r,c));
+  p.on('call',c=>ring(r,c));
+  p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed)p.reconnect()},2000));
+  p.on('error',e=>{if(e.type==='unavailable-id')setTimeout(()=>connect(r),4000)});
+}
+
+// the "door" only introduces lobby peers to each other. whoever grabs the id first holds it
+function knock(r){
+  if(r.door||r.knocking||(r.knockConn&&r.knockConn.open))return;
+  r.knocking=true;r.next=Date.now()+5000+Math.random()*3000;
+  const d=new Peer(DOOR), ids=new Set();
+  d.on('open',()=>{r.door=d;r.knocking=false;if(!r.conns.size&&!r.keeper)take(r,1)});
+  d.on('connection',c=>{
+    c.on('open',()=>{c.send({ids:[r.peer.id,...ids]});ids.add(c.peer)});
+    c.on('close',()=>ids.delete(c.peer));
+  });
+  d.on('disconnected',()=>{if(!d.destroyed)d.reconnect()});
+  d.on('error',e=>{
+    if(e.type!=='unavailable-id')return;
+    d.destroy();r.knocking=false;
+    const c=r.knockConn=r.peer.connect(DOOR);
+    c.on('data',x=>x.ids.forEach(id=>dial(r,id)));
+  });
+}
+
+function dial(r,id){
+  if(id!==r.peer.id&&!r.conns.has(id))wire(r,r.peer.connect(id,{reliable:true}));
+}
+
+// mod check: each side proves it runs the same code before anything else is accepted.
+// the answer includes the answerer's id, so it can't be bounced back or borrowed
+function proof(text){
+  const t=text+CODE;let h=0x811c9dc5;
+  for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);
+  return h>>>0;
+}
+function reject(r,c){
+  c.gone=true;c.close();
+  r.blocked=r.blocked||new Set();
+  if(r.blocked.has(c.peer))return;
+  r.blocked.add(c.peer);
+  note(r.kind==='join'&&c.peer===PRE+r.code?'Your copy doesn’t match the server owner’s. Refresh to get the latest version.':'Blocked a modified or outdated copy of Peercord.');
+}
+function admit(r,c){
+  c.ok=true;r.conns.set(c.peer,c);
+  send(c,{t:'hi',name:saved.name});
+  if(c.after)send(c,c.after);
+}
+function flooding(c,type){
+  if(!['msg','act','mod','typing','fr','boost','hi','visit','pay'].includes(type))return false;
+  if(Date.now()-(c.since5||0)>5000){c.since5=Date.now();c.count=0}
+  return ++c.count>25;
+}
+function wire(r,c){
+  c.on('open',()=>{
+    c.seen=Date.now();c.nonce=rid()+rid();
+    c.send({t:'chal',n:c.nonce});
+    setTimeout(()=>{if(!c.ok&&c.open)reject(r,c)},8000);
+  });
+  c.on('data',d=>{
+    if(c.gone||!d)return;
+    c.seen=Date.now();
+    if(d.t==='chal')return send(c,{t:'proof',p:proof(String(d.n).slice(0,32)+r.peer.id)});
+    if(!c.ok){
+      if(d.t==='proof'){if(d.p===proof(c.nonce+c.peer))admit(r,c);else reject(r,c)}
+      return;
+    }
+    if(d.t==='hi'&&!/^\w{2,18}#\d{4}$/.test(d.name))return reject(r,c);
+    if(!flooding(c,d.t))handle(r,c,d);
+  });
+  c.on('close',()=>{if(r.conns.get(c.peer)===c)drop(r,c.peer)});
+}
+
+function handle(r,c,d){
+  if(c.gone)return;
+  if(d.t==='pay')return receive(c,d);
+  if(d.t==='paid')return confirmPaid(c,d);
+  if(d.t==='ping'){c.voice=String(d.vc||'');c.fx=String(d.fx||'');c.bio=String(d.bio||'').slice(0,120)}
+  if(d.t==='list'&&r.kind==='lobby'){
+    c.list=(Array.isArray(d.list)?d.list:[]).slice(0,5).filter(l=>l&&/^[a-z0-9]{1,8}$/.test(l.code)&&!saved.servers.some(x=>x.own&&x.code===l.code))
+      .map(l=>({code:l.code,name:String(l.name).slice(0,30),desc:String(l.desc).slice(0,120),members:+l.members||0,boosts:+l.boosts||0}));
+    return;
+  }
+  if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:r.log})}
+  if(host(r)&&c.name){
+    if(d.t==='msg')accept(r,d.m,c.name);
+    if(d.t==='act')act(r,c.name,d);
+    if(d.t==='mod'&&r.kind==='own')mod(r,c.name,d);
+    if(d.t==='boost'&&r.kind==='own'){r.meta.boosts=(r.meta.boosts||0)+1;sync(r)}
+    if(d.t==='visit'&&r.kind==='own')visited(r,c.name);
+    if(d.t==='typing')typed(r,c.name,d.ch,true);
+  }
+  if(['fr','fra','frno','unfr'].includes(d.t))return friendMsg(c,d.t);
+  if(d.t==='bye'){if(c.peer===r.keeper)r.beat=0;drop(r,c.peer);return}
+  // owners never take history or host orders from members
+  if(r.kind==='own'||(r.kind==='join'&&c.peer!==PRE+r.code))return;
+  if(d.t==='typ')typed(r,d.name,d.ch);
+  if(d.t==='kicked'&&r.kind==='join'){leave(r);note('You were removed from '+r.label+'.');return}
+  if(d.t==='new')add(r,d.m);
+  if(d.t==='log'){
+    const had=new Set(r.log.map(m=>m.id));
+    d.log.forEach(m=>add(r,m));
+    if(host(r)&&d.log.some(m=>!had.has(String(m.id))))cast(r,{t:'log',log:r.log});
+  }
+  if(d.t==='pass'){d.log.forEach(m=>add(r,m));take(r,d.term)}
+  if(d.t==='beat'){
+    if(r.kind==='lobby'){
+      if(d.term<r.term)return;
+      if(host(r)){
+        if(d.term===r.term&&c.peer>r.peer.id)return;
+        send(c,{t:'log',log:r.log});
+      }
+    }else{r.label=String(d.label).slice(0,30);remember(r);if(JSON.stringify(d.meta)!==JSON.stringify(r.meta)){r.meta=d.meta;store('meta:'+r.code,r.meta);redraw(r)}}
+    r.keeper=c.peer;r.term=d.term;r.beat=Date.now();r.members=d.members;r.left=d.left;
+    if(r.kind==='lobby'&&!r.synced){r.synced=true;send(c,{t:'log',log:r.log})}
+  }
+}
+
+function take(r,term){r.keeper=r.peer.id;r.term=term;r.swapAt=Date.now()+SWAP}
+
+function add(r,m){
+  m={id:String(m.id),name:String(m.name).slice(0,24),text:String(m.text).slice(0,1000),ts:+m.ts||Date.now(),col:+m.col||0,
+    ch:String(m.ch||'general'),reply:String(m.reply||''),v:+m.v||0,del:!!m.del,ed:!!m.ed,pin:!!m.pin,all:!!m.all,re:m.re||{}};
+  r.pending.delete(m.id);
+  const i=r.log.findIndex(x=>x.id===m.id);
+  if(i>=0){
+    if(m.v>(r.log[i].v||0)){r.log[i]=m;save(r);redraw(r)}
+    return r.log[i];
+  }
+  r.log.push(m);r.log.sort((a,b)=>a.ts-b.ts);
+  if(r.log.length>1000)r.log.shift();
+  if(m.name!==saved.name&&Date.now()-m.ts<30000&&(m.all||mentions(m.text)))pinged(r,m);
+  save(r);redraw(r);
+  return m;
+}
+function accept(r,m,by){
+  if(!can(r,by,'send'))return;
+  const old=r.log.find(x=>x.id===String(m.id));
+  cast(r,{t:'new',m:old||add(r,{id:m.id,name:by,text:m.text,ts:m.ts,col:m.col,ch:m.ch,reply:m.reply,
+    all:can(r,by,'all')&&/@everyone/i.test(m.text)})});
+}
+function flush(r){
+  r.pending.forEach(m=>host(r)?accept(r,m,saved.name):send(r.conns.get(r.keeper),{t:'msg',m}));
+}
+
+setInterval(()=>{
+  const now=Date.now();
+  rooms.forEach(r=>{
+    if(!r.peer.open)return;
+    if(r.kind==='lobby')cast(r,{t:'list',list:myListings()});
+    r.conns.forEach((c,id)=>{if(now-c.seen>8000){c.close();drop(r,id)}});
+    if(r.kind==='lobby'&&now>r.next)knock(r);
+    if(r.kind==='join'&&now>r.next){r.next=now+5000;dial(r,PRE+r.code)}
+    if(host(r)){
+      r.members=[[r.peer.id,saved.name,vc(r),saved.fx,saved.bio],...[...r.conns].map(([id,c])=>[id,c.name||'…',c.voice||'',c.fx||'',c.bio||''])];
+      r.left=r.kind==='lobby'?Math.max(0,Math.ceil((r.swapAt-now)/1000)):0;
+      if(r.kind==='own')r.meta.owner=saved.name;
+      cast(r,{t:'beat',meta:r.meta,term:r.term,members:r.members,left:r.left,label:r.label});
+      if(r.kind==='lobby'&&now>r.swapAt){
+        const ids=[r.peer.id,...r.conns.keys()];
+        const pick=ids[Math.random()*ids.length|0];
+        r.swapAt=now+SWAP;
+        if(pick!==r.peer.id){
+          send(r.conns.get(pick),{t:'pass',term:++r.term,log:r.log});
+          r.keeper=pick;r.beat=now;
+        }
+      }
+    }else{
+      cast(r,{t:'ping',vc:vc(r),fx:saved.fx,bio:saved.bio});
+      if(r.kind==='lobby'&&now-r.beat>4000){ // host dipped, lowest id takes over
+        r.beat=now;
+        if([r.peer.id,...r.conns.keys()].sort()[0]===r.peer.id)take(r,r.term+1);
+      }
+    }
+    flush(r);
+  });
+  const ice=call&&call.peerConnection&&call.peerConnection.iceConnectionState;
+  if(['disconnected','failed','closed'].includes(ice))end();
+  voiceTick();
+  payout();
+  earn();
+  info();
+},1000);
+
+// pings
+if(!saved.asked){saved.asked=[];saved.friends=[]} // old one-way friends get cleared once
+function mentions(t){return new RegExp('@'+saved.name.split('#')[0]+'(?!\\w)','i').test(t)}
+let ac, noteTimer;
+function unlock(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}}
+addEventListener('click',unlock);addEventListener('keydown',unlock);
+function beep(){
+  if(!ac||!saved.prefs.sounds)return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(ac.destination);
+  o.start();o.stop(ac.currentTime+.35);
+}
+function note(t){
+  if(call||voice)return;
+  $('callwho').textContent=t;$('callbar').hidden=false;$('mute').hidden=$('hang').hidden=true;
+  clearTimeout(noteTimer);noteTimer=setTimeout(()=>{if(!call)$('callbar').hidden=true},10000);
+}
+function pinged(r,m){
+  beep();
+  if(r!==cur){r.pings=(r.pings||0)+1;rail()}
+  try{if(saved.prefs.notify&&document.hidden&&Notification.permission==='granted')new Notification(m.name+' pinged you',{body:m.text})}catch(e){}
+}
+
+// friends
+let seen;
+const refused=new Set();
+function tell(r,id,data){
+  const old=r.conns.get(id);
+  if(old)return send(old,data);
+  const c=r.peer.connect(id,{reliable:true});
+  wire(r,c);
+  c.after=data;
+}
+function addFriend(n){
+  if(!saved.friends.includes(n))saved.friends.push(n);
+  saved.asked=saved.asked.filter(f=>f!==n);
+  store('pc',saved);info();
+}
+function friend(n,at=find(n)){
+  if(saved.friends.includes(n)){
+    saved.friends=saved.friends.filter(f=>f!==n);
+    if(at)tell(...at,{t:'unfr'});
+  }else if(at){
+    if(!saved.asked.includes(n))saved.asked.push(n);
+    tell(...at,{t:'fr'});
+    note('Friend request sent to '+n+'.');
+  }
+  store('pc',saved);info();
+}
+async function friendMsg(c,t){
+  const n=c.name, sent=saved.asked.includes(n);
+  if(!n||n===saved.name)return;
+  if(t==='fr'){
+    // already friends, or we both asked: no popup needed
+    if(sent||saved.friends.includes(n)){addFriend(n);return send(c,{t:'fra'})}
+    if(refused.has(n))return send(c,{t:'frno'});
+    if($('pop').open)return;
+    beep();
+    if(await ask(n+' wants to be your friend.','Accept',false)){addFriend(n);send(c,{t:'fra'})}
+    else{refused.add(n);send(c,{t:'frno'})}
+    return;
+  }
+  // only honour answers to requests we actually sent
+  if(t==='fra'&&sent){addFriend(n);note(n+' accepted your friend request.')}
+  if(t==='frno'&&sent){saved.asked=saved.asked.filter(f=>f!==n);note(n+' declined your friend request.')}
+  if(t==='unfr')saved.friends=saved.friends.filter(f=>f!==n);
+  store('pc',saved);info();
+}
+function find(name){
+  for(const x of rooms.values())if(host(x)||x.conns.has(x.keeper)){
+    const m=x.members.find(m=>m[1]===name&&m[0]!==x.peer.id);
+    if(m)return[x,m[0]];
+  }
+}
+function people(r,up){
+  const list=(up?[...r.members]:[]).sort((a,b)=>a[1].localeCompare(b[1]));
+  const sig=JSON.stringify([r.key,r.ch,r.meta,list,saved.asked,saved.friends.map(f=>[f,!!find(f)])]);
+  if(sig===seen)return;
+  seen=sig;side(r);
+  const btn=(t,tip,fn)=>button(t,tip,fn), out=[];
+  const row=(n,actions,off)=>{
+    const d=el('div',off?'off':''), av=el('i','av',n[0]), acts=el('nav','acts'), last=r.log.findLast(m=>m.name===n);
+    av.style.background=`hsl(${n===saved.name?saved.col:last?last.col:235} 55% 45%)`;
+    acts.append(...actions);d.tabIndex=0;const tag=el('span','',n);tag.onclick=()=>profile(r,n);d.append(av,tag,acts);return d;
+  };
+  const group=(label,rows)=>{if(rows.length)out.push(el('h3','',label+' — '+rows.length),...rows)};
+  const top=n=>(r.meta.roles.find(x=>(r.meta.assign[n]||[]).includes(x.name))||{name:'Online'}).name;
+  for(const g of new Set([...r.meta.roles.map(x=>x.name),'Online']))
+    group(g,list.filter(m=>top(m[1])===g).map(([id,n])=>paint(r,n,row(n,n===saved.name?[]:[
+      btn('@','Mention',()=>{$('in').value+='@'+n.split('#')[0]+' ';$('mem').className='';$('in').focus()}),
+      btn(saved.friends.includes(n)?'★':saved.asked.includes(n)?'⏳':'☆',
+        saved.friends.includes(n)?'Remove friend':saved.asked.includes(n)?'Request sent. Tap to send it again.':'Send friend request',
+        ()=>friend(n,[r,id])),
+      ...(saved.friends.includes(n)?[btn('📞','Call',()=>startCall(r,id,n))]:[])]))));
+  const away=saved.friends.filter(n=>!list.some(m=>m[1]===n));
+  const pal=(n,off)=>{const at=find(n);return row(n,[...(at?[btn('📞','Call',()=>startCall(at[0],at[1],n))]:[]),btn('✕','Remove friend',()=>friend(n))],off)};
+  group('Friends elsewhere',away.filter(n=>find(n)).map(n=>pal(n)));
+  group('Offline',away.filter(n=>!find(n)).map(n=>pal(n,true)));
+  $('mem').replaceChildren(...out);
+}
+$('people').onclick=()=>$('mem').classList.toggle('open');
+
+// voice calls
+let call, mic;
+const getMic=()=>navigator.mediaDevices.getUserMedia({audio:true});
+async function startCall(r,id,name){
+  if(call)return;
+  leaveVoice();
+  $('mem').className='';
+  try{mic=await getMic()}catch(e){note('Your microphone is blocked. Allow it in your browser settings, then try again.');return}
+  hook(r.peer.call(id,mic),name,'Calling '+name+'…');
+}
+async function ring(r,c){
+  const room=c.metadata&&c.metadata.vc;
+  if(room){
+    if(!voice||voice.r!==r||voice.ch!==room||!r.members.some(m=>m[0]===c.peer))return c.close();
+    c.answer(mic);return link(c);
+  }
+  const m=r.members.find(m=>m[0]===c.peer), name=m?m[1]:'Someone';
+  if(!m||call||voice||$('pop').open)return c.close();
+  // only friends can ring you, but say who tried
+  if(!m||!saved.friends.includes(name)){
+    beep();note(name+' tried to call you. Send them a friend request (☆) to let them ring.');
+    return c.close();
+  }
+  const tone=()=>{beep();setTimeout(beep,500)};
+  tone();
+  const again=setInterval(tone,2000), giveUp=setTimeout(()=>$('pop').close(),30000);
+  try{if(saved.prefs.notify&&document.hidden&&Notification.permission==='granted')new Notification(name+' is calling you')}catch(e){}
+  const yes=await ask(name+' is calling you.','Answer',false);
+  clearInterval(again);clearTimeout(giveUp);
+  if(!yes)return c.close();
+  try{mic=await getMic()}catch(e){note('Your microphone is blocked.');return c.close()}
+  c.answer(mic);
+  hook(c,name,'Connecting…');
+}
+function hook(c,name,label){
+  call=c;
+  $('callbar').hidden=$('mute').hidden=$('hang').hidden=false;
+  $('callwho').textContent=label;$('mute').textContent='Mute';
+  c.on('stream',a=>{$('aud').srcObject=a;$('aud').play().catch(()=>{});$('callwho').textContent='In a call with '+name});
+  c.on('close',end);c.on('error',end);
+  setTimeout(()=>{
+    if(call!==c||$('aud').srcObject)return;
+    end();note('The call didn’t connect.');
+  },30000);
+}
+function end(){
+  if(!call)return;
+  const c=call;call=null;c.close();
+  if(mic)mic.getTracks().forEach(t=>t.stop());
+  mic=null;$('aud').srcObject=null;$('callbar').hidden=true;
+}
+$('hang').onclick=()=>voice?leaveVoice():end();
+
+// voice channels: everyone in the same one calls each other directly
+let voice;
+function vc(r){return voice&&voice.r===r?voice.ch:''}
+async function joinVoice(r,ch){
+  if(vc(r)===ch)return;
+  leaveVoice();end();
+  let m;
+  try{m=await getMic()}catch(e){return note('Your microphone is blocked. Allow it in your browser settings, then try again.')}
+  if(voice||call)return m.getTracks().forEach(t=>t.stop());
+  mic=m;voice={r,ch,calls:new Map()};
+  $('callbar').hidden=$('mute').hidden=$('hang').hidden=false;
+  $('callwho').textContent='Voice connected: '+ch;$('mute').textContent='Mute';
+  if(saved.prefs.muted)$('mute').onclick();
+  seen='';info();
+}
+function hush(c){if(c.audio)c.audio.srcObject=null;c.close()}
+function leaveVoice(){
+  if(!voice)return;
+  voice.calls.forEach(hush);voice=null;
+  mic.getTracks().forEach(t=>t.stop());mic=null;
+  $('callbar').hidden=true;seen='';info();
+}
+function link(c){
+  voice.calls.set(c.peer,c);c.since=Date.now();
+  c.on('stream',a=>{c.audio=new Audio();c.audio.srcObject=a;c.audio.play().catch(()=>{})});
+}
+function voiceTick(){
+  if(!voice)return;
+  const {r,ch,calls}=voice;
+  if(!rooms.has(r.key)||!(r.meta.voice||[]).includes(ch))return leaveVoice();
+  const here=r.members.filter(m=>m[2]===ch&&m[0]!==r.peer.id).map(m=>m[0]);
+  calls.forEach((c,id)=>{
+    const age=Date.now()-c.since;
+    if((!here.includes(id)&&age>6000)||(!c.audio&&age>8000)){hush(c);calls.delete(id)}
+  });
+  // only the lower id dials, so two people never call each other twice
+  here.forEach(id=>{if(!calls.has(id)&&r.peer.id<id)link(r.peer.call(id,mic,{metadata:{vc:ch}}))});
+}
+$('mute').onclick=()=>{
+  if(!mic)return;
+  const t=mic.getAudioTracks()[0];
+  t.enabled=!t.enabled;
+  $('mute').textContent=t.enabled?'Mute':'Unmute';
+};
+
+// servers: roles, permissions, moderation. the owner's device enforces all of it
+const PERMS={send:'Send messages',del:'Delete and pin messages',chan:'Manage channels',kick:'Kick members',ban:'Ban members',all:'Mention @everyone'};
+const EMO=['👍','❤️','😂'];
+const newMeta=()=>({owner:'',channels:['general'],voice:['lounge'],roles:[],assign:{},everyone:['send'],banned:[]});
+function can(r,n,p){
+  const t=r.meta;
+  if(r.kind==='lobby')return p==='send';
+  return n===t.owner||t.everyone.includes(p)||t.roles.some(x=>(t.assign[n]||[]).includes(x.name)&&x.perms.includes(p));
+}
+function roleColor(r,n){const x=r.meta.roles.find(x=>(r.meta.assign[n]||[]).includes(x.name));return x?x.color:''}
+function button(text,tip,fn,cls){const b=el('button',cls,text);b.type='button';b.title=tip;b.onclick=fn;return b}
+function save(r){if(r.kind==='lobby'&&r.conns.size)return;clearTimeout(r.saving);r.saving=setTimeout(()=>keep(r),500)}
+function redraw(r){if(r===cur){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}}
+function sync(r){store('meta:'+r.code,r.meta);seen='';redraw(r);info()}
+function act(r,by,d){
+  const m=r.log.find(x=>x.id===d.id);
+  if(!m||m.del)return;
+  const mine=m.name===by, boss=can(r,by,'del');
+  if(d.a==='react'&&EMO.includes(d.x)){
+    const l=new Set(m.re&&m.re[d.x]);
+    if(!l.delete(by))l.add(by);
+    m.re={...m.re,[d.x]:[...l]};
+  }else if(d.a==='edit'&&mine&&d.x){m.text=String(d.x).slice(0,1000);m.ed=true}
+  else if(d.a==='del'&&(mine||boss)){m.del=true;m.text=''}
+  else if(d.a==='pin'&&boss)m.pin=!m.pin;
+  else return;
+  m.v=Date.now();save(r);cast(r,{t:'new',m});redraw(r);
+}
+function doAct(a,id,x){
+  const d={t:'act',a,id,x};
+  if(cur.kind==='own'||host(cur))act(cur,saved.name,d);else send(cur.conns.get(cur.keeper),d);
+}
+function boot(r,c,id){send(c,{t:'kicked'});c.gone=true;drop(r,id);setTimeout(()=>c.close(),500)}
+function mod(r,by,d){
+  const t=r.meta, n=String(d.name).slice(0,24);
+  if(d.a==='chan'&&can(r,by,'chan')&&n&&!t.channels.includes(n))t.channels.push(n);
+  if(d.a==='unchan'&&can(r,by,'chan')&&n!=='general')t.channels=t.channels.filter(c=>c!==n);
+  if(d.a==='voice'&&can(r,by,'chan')&&n&&!t.voice.includes(n))t.voice.push(n);
+  if(d.a==='unvoice'&&can(r,by,'chan'))t.voice=t.voice.filter(c=>c!==n);
+  if((d.a==='kick'||d.a==='ban')&&can(r,by,d.a)&&n!==t.owner){
+    if(d.a==='ban')t.banned.push(n);
+    r.conns.forEach((c,id)=>{if(c.name===n)boot(r,c,id)});
+  }
+  sync(r);
+}
+function doMod(a,name){
+  if(cur.kind==='own'||host(cur))mod(cur,saved.name,{a,name});else send(cur.conns.get(cur.keeper),{t:'mod',a,name});
+}
+function leave(r){
+  rooms.delete(r.key);r.peer.destroy();
+  saved.servers=saved.servers.filter(x=>x.code!==r.code);store('pc',saved);
+  clearTimeout(r.saving);localStorage.removeItem('log:'+r.code);localStorage.removeItem('meta:'+r.code);
+  show(rooms.get('lobby'));
+}
+function side(r){
+  const me=saved.name, items=[], manage=can(r,me,'chan');
+  const line=(...kids)=>{const d=el('div');d.append(...kids);items.push(d);return d};
+  const cat=(label,kind,title)=>{
+    const d=line(el('span','',label));d.className='cat';
+    if(manage)d.append(button('+',title,async()=>{
+      const n=(await ask(title,'Create')||'').toLowerCase().replace(/\W+/g,'-').slice(0,20);
+      if(n)doMod(kind,n);
+    }));
+  };
+  if(r.kind==='own')line(button('⚙ Server settings','Server settings',()=>settings(r)));
+  cat('Text channels','chan','Name the new text channel.');
+  r.meta.channels.forEach(c=>{
+    const d=line(button('# '+c,'Open channel',()=>{r.ch=c;r.mode=null;$('side').className='';info();draw();$('msgs').scrollTop=1e9},c===r.ch?'on':''));
+    if(c!=='general'&&r.kind!=='lobby'&&manage)d.append(button('✕','Delete channel',()=>doMod('unchan',c)));
+  });
+  if(r.kind!=='lobby'){
+    cat('Voice channels','voice','Name the new voice channel.');
+    (r.meta.voice||[]).forEach(c=>{
+      const d=line(button('🔊 '+c,'Join voice channel',()=>{$('side').className='';joinVoice(r,c)},vc(r)===c?'on':''));
+      if(manage)d.append(button('✕','Delete channel',()=>doMod('unvoice',c)));
+      items.push(...r.members.filter(m=>m[2]===c).map(m=>el('small','vm',m[1])));
+    });
+  }
+  if(r.kind==='lobby')line(button('+ Make your own server','Create a server',make));
+  if(r.kind==='join')line(button('🚀 Boost (100 diamonds)','Boost this server',()=>boost(r)));
+  if(r.kind==='join')line(button('Leave server','Leave server',()=>leave(r)));
+  $('chans').replaceChildren(...items);
+}
+function paint(r,n,d){
+  d.children[1].style.color=roleColor(r,n);
+  const acts=d.lastChild;
+  if(n===saved.name||n===r.meta.owner)return d;
+  if(can(r,saved.name,'kick'))acts.append(button('👢','Kick',()=>doMod('kick',n)));
+  if(can(r,saved.name,'ban'))acts.append(button('🔨','Ban',()=>doMod('ban',n)));
+  if(r.kind==='own')acts.append(button('🛡','Give roles',()=>settings(r,n)));
+  return d;
+}
+// settings screens
+saved.prefs={sat:100,size:15,theme:'dark',compact:false,underline:false,spoil:false,sounds:true,notify:true,muted:false,...saved.prefs};
+apply();
+function apply(){
+  const v=saved.prefs, c=document.body.classList;
+  document.documentElement.style.filter=v.sat<100?`saturate(${v.sat}%)`:'';
+  $('msgs').style.fontSize=v.size+'px';
+  c.toggle('midnight',v.theme==='midnight');c.toggle('compact',v.compact);
+  c.toggle('underline',v.underline);c.toggle('showspoil',v.spoil);
+}
+function setPref(k,v){saved.prefs[k]=v;store('pc',saved);apply()}
+function shell(nav,body){
+  $('setnav').replaceChildren(...nav);$('setbody').replaceChildren(...body);
+  if(!$('set').open)$('set').showModal();
+}
+function opt(label,on,fn){
+  const l=el('label','opt'), i=el('input');i.type='checkbox';i.checked=on;i.onchange=()=>fn(i.checked);
+  l.append(el('span','',label),i);return l;
+}
+function slider(label,min,max,value,unit,fn){
+  const h=el('h3','',label+': '+value+unit), i=el('input');
+  i.type='range';i.min=min;i.max=max;i.value=value;i.setAttribute('aria-label',label);
+  i.oninput=()=>{h.textContent=label+': '+i.value+unit;fn(+i.value)};
+  return [h,i];
+}
+function userSettings(page='My account'){
+  const v=saved.prefs, item=n=>button(n,n,()=>userSettings(n),n===page?'on':'');
+  const flag=(label,k)=>opt(label,v[k],on=>setPref(k,on));
+  const body=[el('h2','',page)];
+  if(page==='My account')body.push(el('h3','','Username'),el('p','',saved.name),
+    button('Change username','Change username',async()=>{await rename();userSettings(page)}),
+    ...slider('Avatar colour',0,359,saved.col,'°',n=>{saved.col=n;seen='';store('pc',saved)}));
+  if(page==='Profile'){
+    const b=el('input'), show=el('div','demo');b.placeholder='Write a bio';b.maxLength=120;b.value=saved.bio;
+    b.onchange=()=>{saved.bio=b.value.trim();store('pc',saved);userSettings(page)};
+    show.append(el('span','fx-'+saved.fx,saved.bio||'Your bio preview'));
+    body.push(el('p','',`💎 ${saved.credits} diamonds`),b,show,el('h3','','Bio effects'),...Object.entries(FX).map(([k,[label,cost]])=>{
+      const have=!cost||saved.owned.includes(k);
+      const x=button(saved.fx===k?label+' (in use)':have?'Use '+label:`Buy ${label} for ${cost} diamonds`,label,()=>{
+        if(!have){saved.credits-=cost;saved.owned.push(k)}
+        saved.fx=k;seen='';store('pc',saved);userSettings(page);
+      });
+      x.disabled=!have&&saved.credits<cost;return x;
+    }));
+  }
+  if(page==='Appearance'){
+    body.push(el('h3','','Theme'));
+    for(const [key,label] of [['dark','Dark'],['midnight','Midnight']]){
+      const l=el('label','radio'), i=el('input');i.type='radio';i.name='theme';i.checked=v.theme===key;
+      i.onchange=()=>setPref('theme',key);l.append(i,el('span','',label));body.push(l);
+    }
+    body.push(flag('Compact messages','compact'),...slider('Chat text size',12,22,v.size,'px',n=>setPref('size',n)));
+  }
+  if(page==='Accessibility'){
+    const demo=el('div','demo'), a=el('a','','Links will look like this.');a.href='#';a.onclick=e=>e.preventDefault();
+    a.style.textDecoration=v.underline?'underline':'none';
+    demo.append(button('Example button','Example button',()=>{}),a);
+    body.push(...slider('Saturation',0,100,v.sat,'%',n=>setPref('sat',n)),demo,
+      opt('Underline links',v.underline,on=>{setPref('underline',on);userSettings(page)}),flag('Always show spoilers','spoil'));
+  }
+  if(page==='Backup'){
+    const file=el('input');file.type='file';file.accept='.json';file.onchange=()=>restore(file.files[0]);
+    body.push(el('p','','A backup holds your account, servers and messages. Keep the file private.'),
+      button('Download backup','Download backup',backup),el('h3','','Restore from a file'),file);
+  }
+  if(page==='Notifications')body.push(flag('Play sounds for pings and calls','sounds'),flag('Desktop notifications','notify'));
+  if(page==='Voice')body.push(flag('Join voice channels muted','muted'));
+  shell([el('h4','','User settings'),item('My account'),item('Profile'),el('hr'),el('h4','','App settings'),
+    ...['Appearance','Accessibility','Voice','Notifications','Backup'].map(item),el('hr'),
+    button('Log out','Log out',()=>location.reload(),'red')],body);
+}
+function settings(r,who,page='Overview'){
+  const t=r.meta;
+  const check=(label,list,v)=>opt(label,list.includes(v),on=>{if(on)list.push(v);else list.splice(list.indexOf(v),1);sync(r)});
+  const change=(text,fn)=>button(text,text,()=>{fn();sync(r);settings(r,'',page)});
+  const body=[el('h2','',who?'Roles for '+who:page)];
+  if(who){
+    const mine=t.assign[who]=t.assign[who]||[];
+    body.push(...t.roles.map(x=>check(x.name,mine,x.name)));
+    if(!t.roles.length)body.push(el('p','','Create a role on the Roles page first.'));
+  }else if(page==='Overview'){
+    body.push(el('h3','','Server name'),el('p','',r.label),el('h3','','Invite code'),el('p','',r.code),
+      button('Copy invite code','Copy invite code',()=>navigator.clipboard&&navigator.clipboard.writeText(r.code)));
+  }else if(page==='Roles'){
+    const name=el('input'), color=el('input');
+    name.placeholder='New role name';name.maxLength=20;color.type='color';color.value='#f0b232';
+    body.push(name,color,change('Create role',()=>{
+      const n=name.value.trim();
+      if(n&&n!=='@everyone'&&!t.roles.some(x=>x.name===n))t.roles.push({name:n,color:color.value,perms:[]});
+    }),...[{name:'@everyone',perms:t.everyone},...t.roles].map(x=>{
+      const f=el('fieldset');
+      f.append(el('legend','',x.name),...Object.entries(PERMS).map(([k,label])=>check(label,x.perms,k)));
+      if(x.name!=='@everyone')f.append(change('Delete role',()=>{
+        t.roles=t.roles.filter(y=>y!==x);
+        for(const n in t.assign)t.assign[n]=t.assign[n].filter(y=>y!==x.name);
+      }));
+      return f;
+    }));
+  }else if(page==='Bank'){
+    const b=bank(r), to=el('input'), msg=el('p','','1 coin per visit, and 1 diamond a minute for each boost while you are online.');
+    to.placeholder='Username to pay (yours or anyone online)';to.maxLength=23;
+    body.push(el('h3','',`🪙 ${b.coins} coins · 💎 ${b.gems} diamonds`),to,
+      button('Withdraw all','Withdraw all',()=>{msg.textContent=withdraw(r,to.value.trim().toLowerCase())||''}),msg);
+  }else if(page==='Discovery'){
+    const d=el('input');d.placeholder='Describe your server (10+ characters)';d.maxLength=120;d.value=t.desc||'';
+    body.push(el('p','',t.listed?'Your server is listed while you are online.':'Apply so people in the public lobby can find and join your server.'),d,
+      t.listed?change('Remove from Discovery',()=>{t.listed=false}):button('Apply to Discovery','Apply to Discovery',async()=>{
+        if(d.value.trim().length<10){d.value='';return d.focus()}
+        if(!await ask('Strangers will be able to join your server, including its voice channels. List it?','List it',false))return;
+        t.desc=d.value.trim();t.listed=true;sync(r);settings(r,'',page);
+      }));
+  }else{
+    body.push(...t.banned.map(n=>change('Unban '+n,()=>{t.banned=t.banned.filter(x=>x!==n)})));
+    if(!t.banned.length)body.push(el('p','','Nobody is banned.'));
+  }
+  shell([el('h4','',r.label),...['Overview','Bank','Discovery','Roles','Bans'].map(n=>button(n,n,()=>settings(r,'',n),!who&&n===page?'on':''))],body);
+}
+// discovery, investing and boosts. coins and diamonds are pretend and live on this device
+const FX={'':['No effect',0],sparkle:['Sparkles',50],glow:['Glow',100],fire:['Fire',150],rainbow:['Rainbow',250]};
+saved.coins??=500;saved.credits??=0;saved.inv??={};saved.owned??=[];saved.fx??='';saved.bio??='';
+const today=new Date().toDateString();
+if(saved.day&&saved.day!==today)saved.coins+=100;
+saved.day=today;
+function myListings(){
+  return [...rooms.values()].filter(x=>x.kind==='own'&&x.meta.listed)
+    .map(x=>({code:x.code,name:x.label,desc:x.meta.desc,members:x.members.length,boosts:x.meta.boosts||0}));
+}
+function listings(){
+  const all=new Map(), lobby=rooms.get('lobby');
+  if(lobby)lobby.conns.forEach(c=>(c.list||[]).forEach(l=>all.set(l.code,l)));
+  return all;
+}
+let paidAt=Date.now();
+function payout(){
+  if(Date.now()-paidAt<60000)return;
+  paidAt=Date.now();
+  const on=listings();
+  for(const code in saved.inv){
+    const l=on.get(code);
+    if(l)saved.credits+=Math.ceil(saved.inv[code].a/50*(1+l.boosts/10));
+  }
+  store('pc',saved);
+}
+function joinCode(code,name){
+  if(!rooms.has(code)){saved.servers.push({code,name});store('pc',saved);openRoom('join',code,name)}
+  $('set').close();show(rooms.get(code));
+}
+function boost(r){
+  if(saved.credits<100)return note('You need 100 diamonds to boost. Invest through Discover to earn them.');
+  const c=r.conns.get(r.keeper);
+  if(!c||!c.open)return note('The owner is offline.');
+  saved.credits-=100;store('pc',saved);send(c,{t:'boost'});note('You boosted '+r.label+'!');
+}
+function discover(page='Servers'){
+  const card=(...kids)=>{const d=el('div','card');d.append(...kids);return d};
+  const body=[el('h2','',page),el('p','',`🪙 ${saved.coins} coins · 💎 ${saved.credits} diamonds`)];
+  if(page==='Servers'){
+    const all=[...listings().values()].sort((a,b)=>b.boosts-a.boosts);
+    if(!all.length)body.push(el('p','','No discoverable servers are online right now.'));
+    for(const l of all){
+      const invest=button('Invest 100 coins','Invest',()=>{
+        saved.coins-=100;saved.inv[l.code]={n:l.name,a:(saved.inv[l.code]?.a||0)+100};store('pc',saved);discover(page);
+      });
+      invest.disabled=saved.coins<100;
+      body.push(card(el('b','',l.name+(l.boosts?' 🚀'+l.boosts:'')),el('p','',l.desc),el('small','',l.members+' online'),
+        button(rooms.has(l.code)?'Open':'Join','Join server',()=>joinCode(l.code,l.name)),invest));
+    }
+  }else{
+    body.push(el('p','','Each 100 coins earns 2 diamonds a minute while that server is online. Boosts raise the rate.'));
+    for(const [code,v] of Object.entries(saved.inv))body.push(card(el('b','',v.n),el('small','',v.a+' coins invested'),
+      button('Withdraw','Withdraw',()=>{saved.coins+=v.a;delete saved.inv[code];store('pc',saved);discover(page)})));
+  }
+  shell([el('h4','','Discover'),...['Servers','My investments'].map(n=>button(n,n,()=>discover(n),n===page?'on':''))],body);
+}
+function profile(r,n){
+  const m=r.members.find(x=>x[1]===n)||[], me=n===saved.name, fx=me?saved.fx:m[3], d=el('div');
+  d.append(el('span',FX[fx]?'fx-'+fx:'',String((me?saved.bio:m[4])||'No bio yet.')));
+  $('pbody').replaceChildren(el('h2','',n),d);$('prof').showModal();
+}
+// server bank: kept on the owner's device and never sent to members
+function bank(r){
+  if(!r.bank){r.bank={coins:0,gems:0};try{r.bank=JSON.parse(localStorage['bank:'+r.code])||r.bank}catch(e){}}
+  return r.bank;
+}
+function move(r,coins,gems){
+  const b=bank(r);b.coins+=coins;b.gems+=gems;store('bank:'+r.code,b);
+}
+function visited(r,name){
+  r.visits=r.visits||{};
+  if(Date.now()-(r.visits[name]||0)<60000)return; // stops click spamming for coins
+  r.visits[name]=Date.now();move(r,1,0);
+}
+function earn(){
+  rooms.forEach(r=>{
+    if(r.visit){
+      const c=r.conns.get(PRE+r.code);
+      if(c){send(c,{t:'visit'});r.visit=false}
+    }
+    if(r.kind!=='own')return;
+    r.paidAt=r.paidAt||Date.now();
+    if(Date.now()-r.paidAt<60000)return;
+    r.paidAt=Date.now();move(r,0,r.meta.boosts||0);
+  });
+}
+let transfer;
+const got=new Set();
+function bankDone(r,text){
+  if(!$('set').open)return note(text);
+  settings(r,'','Bank');$('setbody').append(el('p','',text));
+}
+function withdraw(r,q){
+  const {coins,gems}=bank(r), me=saved.name.toLowerCase();
+  if(!coins&&!gems)return 'The bank is empty.';
+  if(q===me||q===me.split('#')[0]){
+    saved.coins+=coins;saved.credits+=gems;store('pc',saved);move(r,-coins,-gems);
+    return bankDone(r,'Moved to your account.');
+  }
+  const found=new Map();
+  rooms.forEach(x=>x.conns.forEach(c=>{
+    const n=(c.name||'').toLowerCase();
+    if(c.open&&(n===q||n.split('#')[0]===q))found.set(n,c);
+  }));
+  if(!found.size)return 'Nobody with that username is online.';
+  if(found.size>1)return 'More than one person has that name. Add their #tag.';
+  const [c]=found.values();
+  transfer={id:rid()+Date.now(),c,r,coins,gems};
+  send(c,{t:'pay',id:transfer.id,coins,gems,server:r.label});
+  return 'Sending…';
+}
+function receive(c,d){
+  const id=String(d.id), coins=Math.max(0,Math.floor(+d.coins)||0), gems=Math.max(0,Math.floor(+d.gems)||0);
+  if(!got.has(id)){
+    got.add(id);saved.coins+=coins;saved.credits+=gems;store('pc',saved);
+    note(`${c.name} sent you ${coins} coins and ${gems} diamonds from ${String(d.server).slice(0,30)}.`);
+  }
+  send(c,{t:'paid',id});
+}
+// the bank is only emptied once the other person confirms they got it
+function confirmPaid(c,d){
+  if(!transfer||transfer.c!==c||d.id!==transfer.id)return;
+  const {r,coins,gems}=transfer;transfer=null;
+  move(r,-coins,-gems);bankDone(r,'Sent to '+c.name+'.');
+}
+// keeping servers safe
+function remember(r){
+  const x=saved.servers.find(x=>x.code===r.code);
+  if(x&&x.name!==r.label){x.name=r.label;store('pc',saved);rail()}
+}
+// servers you own are also listed separately, so a stale tab or old version can't drop them
+function recover(){
+  let mine={};
+  try{mine=JSON.parse(localStorage.mine)||{}}catch(e){}
+  if(!saved.recovered){ // once: older versions only stored data for servers you own
+    for(const k in localStorage){
+      const m=k.match(/^(?:log|meta|bank):([a-z0-9]{1,8})$/);
+      if(m&&m[1]!=='lobby'&&!saved.servers.some(x=>x.code===m[1]))mine[m[1]]=mine[m[1]]||'Recovered '+m[1];
+    }
+    saved.recovered=true;
+  }
+  saved.servers.forEach(x=>{if(x.own)mine[x.code]=x.name});
+  for(const code in mine)if(!saved.servers.some(x=>x.code===code))saved.servers.push({code,name:mine[code],own:true});
+  store('mine',mine);store('pc',saved);
+}
+// another open tab changed the account: take its copy so we don't overwrite it
+addEventListener('storage',e=>{
+  if(e.key!=='pc'||!e.newValue)return;
+  const n=JSON.parse(e.newValue);
+  if(n.hash===saved.hash)Object.assign(saved,n);
+});
+const DATA=/^(pc$|mine$|log:|meta:|bank:)/;
+function backup(){
+  rooms.forEach(r=>{if(r.kind!=='lobby')keep(r)});
+  const data={};
+  for(const k in localStorage)if(DATA.test(k))data[k]=localStorage[k];
+  const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download='peercord-backup.json';a.click();
+}
+async function restore(f){
+  if(!f)return;
+  let data;
+  try{data=JSON.parse(await f.text());if(!JSON.parse(data.pc).hash)throw 0}
+  catch(e){return ask('That file isn’t a Peercord backup.','OK',false)}
+  if(!await ask('Replace your data on this device with the backup?','Restore',false))return;
+  restoring=true;
+  for(const k in data)if(DATA.test(k))localStorage[k]=data[k];
+  location.reload();
+}
+function typed(r,name,ch,relay){
+  r.typing[name]={ch,until:Date.now()+3500};
+  if(relay)cast(r,{t:'typ',name,ch});
+  showTyping();
+}
+function showTyping(){
+  if(!cur)return;
+  const m=cur.mode, who=Object.keys(cur.typing).filter(n=>n!==saved.name&&cur.typing[n].ch===cur.ch&&cur.typing[n].until>Date.now());
+  $('typing').textContent=m?(m.a==='edit'?'Editing your message.':'Replying to '+m.name+'.')+' Tap here to cancel.'
+    :who.length?who.join(', ')+(who.length>1?' are':' is')+' typing…':'';
+}
+
+function el(tag,cls,text){
+  const e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined)e.textContent=text;
+  return e;
+}
+
+// markdown, built from DOM nodes so messages can never inject HTML
+function wrap(tag,kids,cls){const e=el(tag,cls);e.append(...kids);return e}
+function link(url,label){
+  const a=el('a','',label||url);a.href=url;a.title=url;a.rel='noopener noreferrer';
+  a.onclick=async e=>{
+    e.preventDefault();
+    if(await ask('This link goes to '+url+' . Open it?','Open',false))window.open(url,'_blank','noopener,noreferrer');
+  };
+  return a;
+}
+function inline(t){
+  const out=[], re=/(`[^`]+`)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)'"*_~|])|\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\|\|(.+?)\|\||\*([^*]+)\*|\b_([^_]+)_\b|\\([*_~`|>#\\[\]-])/;
+  let m;
+  while((m=re.exec(t))){
+    const [all,code,label,url,bare,both,bold,under,strike,spoil,star,score,esc]=m;
+    out.push(t.slice(0,m.index));
+    t=t.slice(m.index+all.length);
+    if(code)out.push(el('code','',code.slice(1,-1)));
+    else if(url||bare)out.push(link(url||bare,label));
+    else if(both)out.push(wrap('b',[wrap('i',inline(both))]));
+    else if(bold)out.push(wrap('b',inline(bold)));
+    else if(under)out.push(wrap('u',inline(under)));
+    else if(strike)out.push(wrap('s',inline(strike)));
+    else if(spoil){
+      const x=wrap('span',inline(spoil),'spoil');
+      x.addEventListener('click',e=>{if(x.className){x.className='';e.preventDefault();e.stopPropagation()}},true);
+      out.push(x);
+    }else if(star||score)out.push(wrap('i',inline(star||score)));
+    else out.push(esc);
+  }
+  out.push(t);
+  return out;
+}
+function fmt(text){
+  const out=[];
+  text.split(/```(?:[\w+-]*\n)?([\s\S]*?)```/).forEach((part,i)=>{
+    if(i%2)return out.push(el('pre','',part.replace(/\n$/,'')));
+    if(!part)return;
+    let quote, list, rest=false, m;
+    const push=e=>quote?quote.append(e):out.push(e);
+    for(let line of part.replace(/^\n|\n$/g,'').split('\n')){
+      if(line.startsWith('>>> ')){rest=true;line=line.slice(4)}
+      if(rest||line.startsWith('> ')){
+        if(!rest)line=line.slice(2);
+        if(!quote){quote=el('blockquote');out.push(quote);list=null}
+      }else if(quote){quote=null;list=null}
+      if((m=line.match(/^\s*(?:[-*]|(\d+)\.) (.*)/))){
+        const tag=m[1]?'ol':'ul';
+        if(!list||list.localName!==tag){list=el(tag);if(m[1])list.start=+m[1];push(list)}
+        list.append(wrap('li',inline(m[2])));
+        continue;
+      }
+      list=null;
+      if((m=line.match(/^(#{1,3}) (.+)/)))push(wrap('h'+m[1].length,inline(m[2])));
+      else if((m=line.match(/^-# (.+)/)))push(wrap('small',inline(m[1]),'sub'));
+      else push(wrap('div',line?inline(line):[el('br')]));
+    }
+  });
+  return out;
+}
+function draw(){
+  const r=cur, box=$('msgs'), stick=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  let last;
+  box.replaceChildren(...r.log.filter(m=>!m.del&&(m.ch||'general')===r.ch&&(!r.pins||m.pin)&&(m.name+' '+m.text).toLowerCase().includes($('search').value.toLowerCase())).flatMap(m=>{
+    const q=m.reply&&r.log.find(x=>x.id===m.reply), day=new Date(m.ts).toDateString(), fresh=!last||new Date(last.ts).toDateString()!==day, same=!fresh&&!q&&last.name===m.name&&m.ts-last.ts<300000;
+    last=m;
+    const mine=m.name===saved.name, row=el('div','msg'+(same?' same':'')+(!mine&&(m.all||mentions(m.text))?' hit':''));
+    const av=el('div','av',m.name.slice(0,1)), body=el('div'), re=el('div','re'), bar=el('div','bar');
+    row.tabIndex=0;av.style.background=`hsl(${m.col||0} 55% 45%)`;
+    if(q)body.append(el('small','quote','↪ '+q.name+': '+(q.del?'(deleted)':q.text.slice(0,60))));
+    if(!same){
+      const who=el('div','who',m.name);who.style.color=roleColor(r,m.name);
+      who.append(el('small','',new Date(m.ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})));
+      body.append(who);
+    }
+    const txt=el('div','txt');txt.append(...fmt(m.text));
+    if(m.ed)txt.append(el('small','',' (edited)'));
+    for(const e of EMO){
+      const l=m.re&&m.re[e];
+      if(l&&l.length)re.append(button(e+' '+l.length,l.join(', '),()=>doAct('react',m.id,e)));
+      bar.append(button(e,'React',()=>doAct('react',m.id,e)));
+    }
+    const mode=a=>{r.mode={a,id:m.id,name:m.name};if(a==='edit')$('in').value=m.text;$('in').focus();info()};
+    bar.append(button('↩','Reply',()=>mode('reply')));
+    if(mine)bar.append(button('✏️','Edit',()=>mode('edit')));
+    if(can(r,saved.name,'del'))bar.append(button('📌',m.pin?'Unpin':'Pin',()=>doAct('pin',m.id)));
+    if(mine||can(r,saved.name,'del'))bar.append(button('🗑','Delete',()=>doAct('del',m.id)));
+    body.append(txt,re);row.append(av,body,bar);
+    return fresh?[el('div','date',new Date(m.ts).toLocaleDateString([],{day:'numeric',month:'long',year:'numeric'})),row]:row;
+  }));
+  if(stick)box.scrollTop=box.scrollHeight;
+}
+
+function info(){
+  if(!cur)return;
+  const r=cur, up=host(r)||r.conns.has(r.keeper);
+  $('title').textContent=r.label+(r.meta.boosts?' 🚀'+r.meta.boosts:'')+(r.kind==='own'?' ⌄':'');
+  $('title').classList.toggle('boosted',!!r.meta.boosts);
+  $('topic').textContent=r.kind==='lobby'?'Anyone with the link can read and post here.':'Only people with the invite code can join.';
+  $('me').textContent=saved.name;$('myav').textContent=saved.name[0];
+  $('myav').style.background=`hsl(${saved.col} 55% 45%)`;
+  if(!r.meta.channels.includes(r.ch)){r.ch='general';redraw(r)}
+  $('chname').textContent='# '+r.ch;
+  $('in').placeholder='Message #'+r.ch;
+  showTyping();
+  $('status').textContent=up?'':r.kind==='join'?'The owner is offline. Messages will send when they return.':'Connecting…';
+  $('code').textContent=r.code?'Invite code: '+r.code:up?'Online: '+r.members.length:'Connecting…';
+  people(r,up);
+}
+
+function rail(){
+  const [home,...others]=[...rooms.values()].map(r=>{
+    const b=button(r.kind==='lobby'?'🌏':r.label.slice(0,2),r.label,()=>show(r),r===cur?'on':'');
+    if(r.pings)b.dataset.n=r.pings;return b;
+  });
+  $('rail').replaceChildren(home,el('hr'),...others,button('+','Create a server',make,'green'),button('⤵','Join a server',join,'green'),button('🧭','Discover servers',()=>discover(),'green'));
+  document.body.classList.toggle('unread',[...rooms.values()].some(r=>r.pings));
+}
+function show(r){cur=r;r.pings=0;r.visit=r.kind==='join';rail();draw();info();$('msgs').scrollTop=1e9}
+
+// custom popup: resolves to the typed text (or true), null if cancelled
+function ask(title,ok,input=true,type='text'){
+  const d=$('pop'), i=$('pin');
+  $('ptitle').textContent=title;
+  $('pok').textContent=ok;
+  $('pno').textContent=ok==='Accept'||ok==='Answer'?'Decline':'Cancel';
+  $('pok').className=ok==='Wipe'?'red':'';
+  i.hidden=!input;i.type=type;i.value='';d.returnValue='';
+  d.showModal();
+  (input?i:$('pno')).focus();
+  return new Promise(res=>d.onclose=()=>res(d.returnValue?(input?(type==='text'?i.value.trim():i.value):true):null));
+}
+$('pno').onclick=()=>$('pop').close();
+
+async function make(){
+  const n=(await ask('What would you like to name your server?','Create')||'').slice(0,30);
+  if(!n)return;
+  const code=rid();
+  saved.servers.push({code,name:n,own:true});store('pc',saved);recover();
+  show(openRoom('own',code,n));
+}
+async function join(){
+  const code=(await ask('Enter the invite code.','Join')||'').toLowerCase();
+  if(!code)return;
+  if(!rooms.has(code)){
+    saved.servers.push({code,name:code});store('pc',saved);
+    openRoom('join',code,code);
+  }
+  show(rooms.get(code));
+}
+async function rename(){
+  const n=(await ask('Enter a new username.','Save')||'').replace(/\W/g,'').slice(0,18);
+  if(n.length<2)return;
+  let pass, title='Enter your password. Your #tag will also change.';
+  do{
+    pass=await ask(title,'Save',true,'password');
+    if(!pass)return;
+    title='Incorrect password. Please try again.';
+  }while(await hash(saved.salt+pass)!==saved.hash);
+  saved.name=n+'#'+await tagFor(n,pass);store('pc',saved);
+  rooms.forEach(r=>cast(r,{t:'hi',name:saved.name}));
+}
+
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const r=cur, text=$('in').value.trim();
+  if(!text)return;
+  if(r.mode&&r.mode.a==='edit')doAct('edit',r.mode.id,text);
+  else{
+    if(!can(r,saved.name,'send'))return note('You don’t have permission to send messages here.');
+    const id=rid()+Date.now();
+    r.pending.set(id,{id,name:saved.name,text,ts:Date.now(),col:saved.col,ch:r.ch,reply:r.mode?r.mode.id:''});
+  }
+  r.mode=null;$('in').value='';$('msgs').scrollTop=1e9;
+  flush(r);showTyping();
+};
+let typedAt=0;
+// phones: drawers, swipes, search toggle and the on-screen keyboard
+const drawers=()=>[$('side').classList,$('mem').classList];
+$('shade').onclick=()=>drawers().forEach(d=>d.remove('open'));
+$('sbtn').onclick=()=>{
+  if(document.body.classList.toggle('searching'))$('search').focus();
+  else{$('search').value='';draw()}
+};
+let touch;
+addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null},{passive:true});
+addEventListener('touchend',e=>{
+  if(!touch||!cur||e.target.closest('dialog,input,textarea,pre,#auth'))return;
+  const x=e.changedTouches[0].clientX-touch.clientX, y=e.changedTouches[0].clientY-touch.clientY;
+  if(Math.abs(x)<70||Math.abs(y)>Math.abs(x)*.6)return;
+  const [left,right]=drawers(), [near,far]=x>0?[left,right]:[right,left];
+  if(far.contains('open'))far.remove('open');else near.add('open');
+},{passive:true});
+const view=window.visualViewport;
+if(view)view.addEventListener('resize',()=>{
+  if(view.scale>1.01)return;
+  document.body.style.height=view.height+'px';scrollTo(0,0);
+  if(document.activeElement===$('in'))$('msgs').scrollTop=1e9;
+});
+// Enter sends on a computer (Shift+Enter for a new line). On phones, Enter is a new line
+$('in').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing||matchMedia('(pointer:coarse)').matches)return;
+  e.preventDefault();$('form').requestSubmit();
+});
+const grow=()=>{const t=$('in');t.style.height='auto';t.style.height=t.scrollHeight+'px'};
+$('in').addEventListener('input',grow);$('in').addEventListener('focus',grow);
+$('form').addEventListener('submit',()=>setTimeout(grow));
+$('title').onclick=()=>{if(cur.kind==='own')settings(cur)};
+$('search').oninput=()=>draw();
+$('pset').onclick=()=>userSettings();
+$('setx').onclick=()=>$('set').close();
+$('pmic').onclick=()=>$('mute').onclick();
+$('emo').onclick=()=>$('picker').hidden=!$('picker').hidden;
+$('picker').append(...[...'😀😂😍😎😭😡👍👎🎉🔥💀👀'].map(e=>button(e,'Insert '+e,()=>{$('in').value+=e;$('picker').hidden=true;$('in').focus()})));
+$('in').oninput=()=>{
+  if(Date.now()-typedAt<2000)return;
+  typedAt=Date.now();
+  if(host(cur))typed(cur,saved.name,cur.ch,true);
+  else send(cur.conns.get(cur.keeper),{t:'typing',ch:cur.ch});
+};
+$('typing').onclick=()=>{if(cur.mode){cur.mode=null;$('in').value='';showTyping()}};
+$('chname').onclick=()=>$('side').classList.toggle('open');
+$('pinbtn').onclick=()=>{cur.pins=!cur.pins;$('pinbtn').style.background=cur.pins?'#5865f2':'';draw()};
+$('code').onclick=()=>{if(cur.code&&navigator.clipboard)navigator.clipboard.writeText(cur.code)};
+addEventListener('pagehide',()=>rooms.forEach(r=>{
+  if(r.kind!=='lobby'||host(r)||!r.conns.size)keep(r);
+  cast(r,{t:'bye'});
+  if(r.door)r.door.destroy();
+  r.peer.destroy();
+}));
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
+function start(){
+  recover();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist(); // ask the browser not to clear it
+  const lobby=openRoom('lobby','','Public lobby');
+  saved.servers.forEach(s=>openRoom(s.own?'own':'join',s.code,s.name));
+  show(lobby);
+}
+
+// no server, so the #tag is worked out from username+password: same details = same account anywhere
+const isNew=!saved.hash;
+let signin=false;
+const enc=t=>new TextEncoder().encode(t);
+const hash=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc(t)))].join('.');
+async function tagFor(u,pass){
+  const k=await crypto.subtle.importKey('raw',enc(pass),'PBKDF2',false,['deriveBits']);
+  const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc('peercord:'+u.toLowerCase()),iterations:200000},k,32);
+  return 1000+new Uint32Array(b)[0]%9000;
+}
+function mode(){
+  $('head').textContent=!isNew?'Welcome back, '+saved.name:signin?'Sign in':'Create your account';
+  $('go').textContent=!isNew?'Log in':signin?'Sign in':'Sign up';
+  $('user').hidden=$('colwrap').hidden=$('swap').hidden=!isNew;
+  $('swap').textContent=signin?'Need an account? Sign up':'Already have an account? Sign in';
+  $('wipe').hidden=isNew;
+  $('err').textContent='';
+}
+mode();
+$('swap').onclick=()=>{signin=!signin;mode()};
+$('col').oninput=()=>$('card').style.setProperty('--h',$('col').value);
+$('wipe').onclick=async()=>{
+  if(!await ask('Wipe your account, servers and their messages from this device?','Wipe',false))return;
+  localStorage.clear();location.reload();
+};
+$('card').onsubmit=async e=>{
+  e.preventDefault();
+  if(window.Notification)Notification.requestPermission();
+  const fail=t=>$('err').textContent=t, pass=$('pass').value;
+  if(!crypto.subtle)return fail('Please open this over HTTPS or as a local file.');
+  if(pass.length<4)return fail('Your password must be at least 4 characters.');
+  let u=saved.name.split('#')[0];
+  if(isNew){
+    u=$('user').value.trim().split('#')[0];
+    if(!/^\w{2,18}$/.test(u))return fail('Usernames must be 2–18 letters, numbers or underscores.');
+  }else if(await hash(saved.salt+pass)!==saved.hash)return fail('Incorrect password.');
+  const tag=await tagFor(u,pass);
+  if(signin&&!await ask(`Sign in as ${u}#${tag}? If that isn’t your tag, check your password for typos.`,'That’s me',false))return;
+  const salt=rid(), h=isNew&&await hash(salt+pass);
+  if($('auth').hidden)return;
+  if(isNew)Object.assign(saved,{col:+$('col').value,salt,hash:h});
+  saved.name=u+'#'+tag;
+  store('pc',saved);
+  $('auth').hidden=true;
+  start();
+};
+</script>
+</body>
+</html>
