@@ -215,6 +215,11 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
 #setx small{display:none}
 }
 .spark{width:100%;height:48px}
+.pic{display:block;max-width:min(400px,100%);max-height:300px;margin-top:4px;border-radius:8px;cursor:pointer}
+.pic.blur{filter:blur(24px);clip-path:inset(0 round 8px)}
+#prof.wide{width:fit-content;max-width:95vw}
+#prof.wide img{display:block;max-width:100%;max-height:75vh}
+#attach{font-size:18px}
 </style>
 </head>
 <body>
@@ -245,7 +250,7 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
   <audio id="aud" autoplay></audio>
   <div id="msgs"></div>
   <div id="typing"></div>
-  <form id="form"><textarea id="in" rows="1" maxlength="1000" placeholder="Message #general" aria-label="Message"></textarea><button type="button" id="emo" aria-label="Emoji">🙂</button><button id="send" aria-label="Send">➤</button><div id="picker" hidden></div></form>
+  <form id="form"><button type="button" id="attach" title="Send an image" aria-label="Send an image">➕</button><input type="file" id="file" accept="image/*" hidden><textarea id="in" rows="1" maxlength="1000" placeholder="Message #general" aria-label="Message"></textarea><button type="button" id="emo" aria-label="Emoji">🙂</button><button id="send" aria-label="Send">➤</button><div id="picker" hidden></div></form>
 </main>
 <aside id="mem"></aside>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -260,7 +265,7 @@ let restoring=false;
 const store=(k,v)=>{if(restoring)return;try{localStorage[k]=JSON.stringify(v)}catch(e){}};
 const rooms=new Map();
 let cur, frame;
-const keep=r=>store('log:'+r.key,r.log);
+const keep=r=>store('log:'+r.key,slim(r.log,600000));
 function drop(r,id){r.conns.delete(id);if(r.kind==='lobby'&&!r.conns.size)keep(r)}
 
 const host=r=>r.peer.open&&r.keeper===r.peer.id;
@@ -371,7 +376,7 @@ function handle(r,c,d){
       .map(l=>({code:l.code,name:String(l.name).slice(0,30),desc:String(l.desc).slice(0,120),members:+l.members||0,boosts:+l.boosts||0,hidden:!!l.hidden,sold:Math.max(0,+l.sold||0),history:Array.isArray(l.history)&&l.history.length?l.history.slice(-20).map(Number):[100]}));
     return;
   }
-  if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:r.log})}
+  if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:slim(r.log,3e6)})}
   if(host(r)&&c.name){
     if(d.t==='msg')accept(r,d.m,c.name);
     if(d.t==='act')act(r,c.name,d);
@@ -390,7 +395,7 @@ function handle(r,c,d){
   if(d.t==='log'){
     const had=new Set(r.log.map(m=>m.id));
     d.log.forEach(m=>add(r,m));
-    if(host(r)&&d.log.some(m=>!had.has(String(m.id))))cast(r,{t:'log',log:r.log});
+    if(host(r)&&d.log.some(m=>!had.has(String(m.id))))cast(r,{t:'log',log:slim(r.log,3e6)});
   }
   if(d.t==='pass'){d.log.forEach(m=>add(r,m));take(r,d.term)}
   if(d.t==='beat'){
@@ -398,11 +403,11 @@ function handle(r,c,d){
       if(d.term<r.term)return;
       if(host(r)){
         if(d.term===r.term&&c.peer>r.peer.id)return;
-        send(c,{t:'log',log:r.log});
+        send(c,{t:'log',log:slim(r.log,3e6)});
       }
     }else{r.label=String(d.label).slice(0,30);remember(r);if(JSON.stringify(d.meta)!==JSON.stringify(r.meta)){r.meta=d.meta;store('meta:'+r.code,r.meta);redraw(r)}}
     r.keeper=c.peer;r.term=d.term;r.beat=Date.now();r.members=d.members;r.left=d.left;
-    if(r.kind==='lobby'&&!r.synced){r.synced=true;send(c,{t:'log',log:r.log})}
+    if(r.kind==='lobby'&&!r.synced){r.synced=true;send(c,{t:'log',log:slim(r.log,3e6)})}
   }
 }
 
@@ -410,11 +415,13 @@ function take(r,term){r.keeper=r.peer.id;r.term=term;r.swapAt=Date.now()+SWAP}
 
 function add(r,m){
   m={id:String(m.id),name:String(m.name).slice(0,24),text:String(m.text).slice(0,1000),ts:+m.ts||Date.now(),col:+m.col||0,
-    ch:String(m.ch||'general'),reply:String(m.reply||''),v:+m.v||0,del:!!m.del,ed:!!m.ed,pin:!!m.pin,all:!!m.all,re:m.re||{}};
+    ch:String(m.ch||'general'),reply:String(m.reply||''),v:+m.v||0,del:!!m.del,ed:!!m.ed,pin:!!m.pin,all:!!m.all,re:m.re||{},img:!m.del&&okImg(m.img)?m.img:'',pic:!!m.pic};
   r.pending.delete(m.id);
   const i=r.log.findIndex(x=>x.id===m.id);
   if(i>=0){
-    if(m.v>(r.log[i].v||0)){r.log[i]=m;save(r);redraw(r)}
+    const old=r.log[i];
+    if(m.v>(old.v||0)){if(!m.del&&!m.img)m.img=old.img||'';r.log[i]=m;save(r);redraw(r)}
+    else if(m.img&&!old.img&&!old.del){old.img=m.img;save(r);redraw(r)}
     return r.log[i];
   }
   r.log.push(m);r.log.sort((a,b)=>a.ts-b.ts);
@@ -426,11 +433,16 @@ function add(r,m){
 function accept(r,m,by){
   if(!can(r,by,'send'))return;
   const old=r.log.find(x=>x.id===String(m.id));
-  cast(r,{t:'new',m:old||add(r,{id:m.id,name:by,text:m.text,ts:m.ts,col:m.col,ch:m.ch,reply:m.reply,
+  cast(r,{t:'new',m:old||add(r,{id:m.id,name:by,text:m.text,ts:m.ts,col:m.col,ch:m.ch,reply:m.reply,img:m.img,pic:!!m.img,
     all:can(r,by,'all')&&/@everyone/i.test(m.text)})});
 }
 function flush(r){
-  r.pending.forEach(m=>host(r)?accept(r,m,saved.name):send(r.conns.get(r.keeper),{t:'msg',m}));
+  r.pending.forEach(m=>{
+    if(host(r))return accept(r,m,saved.name);
+    if(Date.now()-(m.at||0)<(m.img?15000:900))return; // don't pile up copies of a big image
+    const c=r.conns.get(r.keeper);
+    if(c){m.at=Date.now();send(c,{t:'msg',m})}
+  });
 }
 
 setInterval(()=>{
@@ -451,7 +463,7 @@ setInterval(()=>{
         const pick=ids[Math.random()*ids.length|0];
         r.swapAt=now+SWAP;
         if(pick!==r.peer.id){
-          send(r.conns.get(pick),{t:'pass',term:++r.term,log:r.log});
+          send(r.conns.get(pick),{t:'pass',term:++r.term,log:slim(r.log,0)});
           r.keeper=pick;r.beat=now;
         }
       }
@@ -696,7 +708,7 @@ function act(r,by,d){
     if(!l.delete(by))l.add(by);
     m.re={...m.re,[d.x]:[...l]};
   }else if(d.a==='edit'&&mine&&d.x){m.text=String(d.x).slice(0,1000);m.ed=true}
-  else if(d.a==='del'&&(mine||boss)){m.del=true;m.text=''}
+  else if(d.a==='del'&&(mine||boss)){m.del=true;m.text='';m.img=''}
   else if(d.a==='pin'&&boss)m.pin=!m.pin;
   else return;
   m.v=Date.now();save(r);cast(r,{t:'new',m});redraw(r);
@@ -766,7 +778,7 @@ function paint(r,n,d){
   return d;
 }
 // settings screens
-saved.prefs={sat:100,size:15,theme:'dark',compact:false,underline:false,spoil:false,sounds:true,notify:true,muted:false,...saved.prefs};
+saved.prefs={sat:100,size:15,theme:'dark',compact:false,underline:false,spoil:false,sounds:true,notify:true,muted:false,blur:true,...saved.prefs};
 apply();
 function apply(){
   const v=saved.prefs, c=document.body.classList;
@@ -824,7 +836,7 @@ function userSettings(page='My account'){
     a.style.textDecoration=v.underline?'underline':'none';
     demo.append(button('Example button','Example button',()=>{}),a);
     body.push(...slider('Saturation',0,100,v.sat,'%',n=>setPref('sat',n)),demo,
-      opt('Underline links',v.underline,on=>{setPref('underline',on);userSettings(page)}),flag('Always show spoilers','spoil'));
+      opt('Underline links',v.underline,on=>{setPref('underline',on);userSettings(page)}),flag('Always show spoilers','spoil'),opt('Blur images from people who aren’t friends',v.blur,on=>{setPref('blur',on);draw()}));
   }
   if(page==='Backup'){
     const file=el('input');file.type='file';file.accept='.json';file.onchange=()=>restore(file.files[0]);
@@ -999,7 +1011,7 @@ function discover(page='Servers'){
 function profile(r,n){
   const m=r.members.find(x=>x[1]===n)||[], me=n===saved.name, fx=me?saved.fx:m[3], d=el('div');
   d.append(el('span',FX[fx]?'fx-'+fx:'',String((me?saved.bio:m[4])||'No bio yet.')));
-  $('pbody').replaceChildren(el('h2','',n),d);$('prof').showModal();
+  $('prof').className='';$('pbody').replaceChildren(el('h2','',n),d);$('prof').showModal();
 }
 // server bank: kept on the owner's device and never sent to members
 function bank(r){
@@ -1109,6 +1121,51 @@ async function restore(f){
   for(const k in data)if(DATA.test(k))localStorage[k]=data[k];
   location.reload();
 }
+// images: shrunk on the sender's device, then sent like any other message
+const revealed=new Set();
+function okImg(x){return typeof x==='string'&&x.length<300000&&/^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(x)}
+function slim(log,budget){ // keeps only the newest images that fit
+  return [...log].reverse().map(m=>m.img&&(budget-=m.img.length)<0?{...m,img:''}:m).reverse();
+}
+async function shrink(file){
+  const url=URL.createObjectURL(file), img=new Image();
+  img.src=url;
+  try{await img.decode()}finally{URL.revokeObjectURL(url)}
+  let size=1000, out;
+  do{
+    const k=Math.min(1,size/Math.max(img.width,img.height)), c=document.createElement('canvas');
+    c.width=img.width*k;c.height=img.height*k;
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+    out=c.toDataURL('image/jpeg',.75);size*=.75;
+  }while(out.length>150000&&size>100);
+  return out;
+}
+async function sendImage(file){
+  const r=cur, ch=r.ch;
+  if(!file)return;
+  if(!can(r,saved.name,'send'))return note('You don’t have permission to send messages here.');
+  let img;
+  try{img=await shrink(file)}catch(e){return note('That image couldn’t be read.')}
+  const id=rid()+Date.now();
+  r.pending.set(id,{id,name:saved.name,text:$('in').value.trim(),img,pic:true,ts:Date.now(),col:saved.col,ch,reply:''});
+  $('in').value='';$('msgs').scrollTop=1e9;flush(r);
+}
+function picture(m,loaded){
+  const x=el('img','pic');x.src=m.img;x.alt='Image from '+m.name;x.onload=loaded;
+  if(saved.prefs.blur&&m.name!==saved.name&&!saved.friends.includes(m.name)&&!revealed.has(m.id)){x.className='pic blur';x.title='Tap to show'}
+  x.onclick=()=>{
+    if(x.classList.contains('blur')){revealed.add(m.id);x.className='pic';x.title='';return}
+    const big=el('img');big.src=m.img;big.alt=x.alt;
+    $('prof').className='wide';$('pbody').replaceChildren(big);$('prof').showModal();
+  };
+  return x;
+}
+$('attach').onclick=()=>$('file').click();
+$('file').onchange=()=>{sendImage($('file').files[0]);$('file').value=''};
+$('in').addEventListener('paste',e=>{
+  const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
+  if(f){e.preventDefault();sendImage(f)}
+});
 function typed(r,name,ch,relay){
   r.typing[name]={ch,until:Date.now()+3500};
   if(relay)cast(r,{t:'typ',name,ch});
@@ -1197,7 +1254,7 @@ function draw(){
     const mine=m.name===saved.name, row=el('div','msg'+(same?' same':'')+(!mine&&(m.all||mentions(m.text))?' hit':''));
     const av=el('div','av',m.name.slice(0,1)), body=el('div'), re=el('div','re'), bar=el('div','bar');
     row.tabIndex=0;av.style.background=`hsl(${m.col||0} 55% 45%)`;
-    if(q)body.append(el('small','quote','↪ '+q.name+': '+(q.del?'(deleted)':q.text.slice(0,60))));
+    if(q)body.append(el('small','quote','↪ '+q.name+': '+(q.del?'(deleted)':q.text.slice(0,60)||'Image')));
     if(!same){
       const who=el('div','who',m.name);who.style.color=roleColor(r,m.name);
       who.append(el('small','',new Date(m.ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})));
@@ -1215,7 +1272,10 @@ function draw(){
     if(mine)bar.append(button('✏️','Edit',()=>mode('edit')));
     if(can(r,saved.name,'del'))bar.append(button('📌',m.pin?'Unpin':'Pin',()=>doAct('pin',m.id)));
     if(mine||can(r,saved.name,'del'))bar.append(button('🗑','Delete',()=>doAct('del',m.id)));
-    body.append(txt,re);row.append(av,body,bar);
+    body.append(txt);
+    if(m.img)body.append(picture(m,()=>{if(stick)box.scrollTop=box.scrollHeight}));
+    else if(m.pic)body.append(el('small','sub','This image is no longer saved on this device.'));
+    body.append(re);row.append(av,body,bar);
     return fresh?[el('div','date',new Date(m.ts).toLocaleDateString([],{day:'numeric',month:'long',year:'numeric'})),row]:row;
   }));
   if(stick)box.scrollTop=box.scrollHeight;
