@@ -220,6 +220,14 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
 #prof.wide{width:fit-content;max-width:95vw}
 #prof.wide img{display:block;max-width:100%;max-height:75vh}
 #attach{font-size:18px}
+#dm{margin:auto;width:min(520px,96vw);height:min(600px,90dvh);padding:12px;border:0;border-radius:12px;background:#313338;color:#dbdee1}
+#dm[open]{display:flex;flex-direction:column;gap:8px}
+#dmtabs{display:flex;flex:none;gap:6px;overflow-x:auto}
+#dmtabs button,#dm form button,#dmx{flex:none;padding:6px 10px;border-radius:6px;background:#2b2d31}
+#dmtabs .on,#dm form button{background:#5865f2}
+#dmlist{flex:1;overflow:auto}
+#dm form{display:flex;gap:8px;padding:0}
+#dmin{flex:1;min-width:0;padding:10px;border-radius:8px;background:#383a40}
 </style>
 </head>
 <body>
@@ -232,6 +240,7 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
   <button type="button" id="swap"></button>
   <button type="button" id="wipe">Forgot your password? Wipe this account</button>
   <p id="err" role="alert"></p>
+  <small>Peercord staff can join and moderate servers. Direct messages are private.</small>
 </form></div>
 <dialog id="pop" aria-labelledby="ptitle"><form method="dialog">
   <h2 id="ptitle"></h2>
@@ -241,6 +250,7 @@ header{position:relative;gap:6px;padding:env(safe-area-inset-top) 8px 0;height:c
 <dialog id="set" aria-label="Settings"><nav id="setnav"></nav><div id="setmain"><div id="setbody"></div></div><button id="setx" aria-label="Close settings">✕<small>ESC</small></button></dialog>
 <dialog id="prof"><div id="pbody"></div><form method="dialog"><button>Close</button></form></dialog>
 <div id="shade"></div>
+<dialog id="dm" aria-label="Direct messages"><div id="dmtabs"></div><div id="dmlist" class="txt"></div><form id="dmform"><input id="dmin" maxlength="1000" autocomplete="off" placeholder="Message" aria-label="Message"><button>Send</button></form><button id="dmx">Close</button></dialog>
 <nav id="rail"></nav>
 <aside id="side"><h2 id="title"></h2><div id="chans"></div><p id="status"></p>
 <div id="panel"><i class="av" id="myav"></i><span id="me"></span><button id="pmic" title="Mute or unmute">🎤</button><button id="pset" title="User settings" aria-label="User settings">⚙</button></div></aside>
@@ -322,6 +332,7 @@ function dial(r,id){
 
 // mod check: each side proves it runs the same code before anything else is accepted.
 // the answer includes the answerer's id, so it can't be bounced back or borrowed
+const ADMIN='Peercord#4219', ADMIN_PUB={"key_ops":["verify"],"ext":true,"kty":"EC","x":"vLlJxe1YZd8O8RN__VL3N3GAdIYxrVWw_pWYVWtchhA","y":"GZTK786zo5KwBzyBFAk6of0BfmPbvEYgNTpmiDL4uSo","crv":"P-256"}, ALG={name:'ECDSA',hash:'SHA-256'}, CURVE={name:'ECDSA',namedCurve:'P-256'};
 function proof(text){
   const t=text+CODE;let h=0x811c9dc5;
   for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);
@@ -340,7 +351,7 @@ function admit(r,c){
   if(c.after)send(c,c.after);
 }
 function flooding(c,type){
-  if(!['msg','act','mod','typing','fr','boost','hi','visit','pay','trade'].includes(type))return false;
+  if(!['msg','act','mod','typing','fr','boost','hi','visit','pay','trade','dm'].includes(type))return false;
   if(Date.now()-(c.since5||0)>5000){c.since5=Date.now();c.count=0}
   return ++c.count>25;
 }
@@ -350,22 +361,19 @@ function wire(r,c){
     c.send({t:'chal',n:c.nonce});
     setTimeout(()=>{if(!c.ok&&c.open)reject(r,c)},8000);
   });
-  c.on('data',d=>{
-    if(c.gone||!d)return;
-    c.seen=Date.now();
-    if(d.t==='chal')return send(c,{t:'proof',p:proof(String(d.n).slice(0,32)+r.peer.id)});
-    if(!c.ok){
-      if(d.t==='proof'){if(d.p===proof(c.nonce+c.peer))admit(r,c);else reject(r,c)}
-      return;
-    }
-    if(d.t==='hi'&&!/^\w{2,18}#\d{4}$/.test(d.name))return reject(r,c);
-    if(!flooding(c,d.t))handle(r,c,d);
-  });
+  // one at a time, so a signature is checked before what follows it
+  c.on('data',d=>{c.q=(c.q||Promise.resolve()).then(()=>onData(r,c,d)).catch(e=>console.error(e))});
   c.on('close',()=>{if(r.conns.get(c.peer)===c)drop(r,c.peer)});
 }
 
 function handle(r,c,d){
   if(c.gone)return;
+  if(d.t==='all'){if(isAdmin())c.all=d.list;return}
+  if(d.t==='seize'){if(staff(c))handOver(c,d.code);return}
+  if(d.t==='handover')return takeOver(d);
+  if(d.t==='mute'){if(staff(c))forceMute(!!d.on);return}
+  if(d.t==='dm')return gotDM(c,d.m);
+  if(d.t==='dmack')return ackDM(c,d.id);
   if(d.t==='pay')return receive(c,d);
   if(d.t==='trade')return onTrade(c,d);
   if(d.t==='traded')return onTraded(c,d);
@@ -376,7 +384,7 @@ function handle(r,c,d){
       .map(l=>({code:l.code,name:String(l.name).slice(0,30),desc:String(l.desc).slice(0,120),members:+l.members||0,boosts:+l.boosts||0,hidden:!!l.hidden,sold:Math.max(0,+l.sold||0),history:Array.isArray(l.history)&&l.history.length?l.history.slice(-20).map(Number):[100]}));
     return;
   }
-  if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:slim(r.log,3e6)})}
+  if(d.t==='hi'){c.name=String(d.name).slice(0,24);if(r.kind==='own'&&r.meta.banned.includes(c.name)&&!staff(c))return boot(r,c,c.peer);if(host(r))send(c,{t:'log',log:slim(r.log,3e6)})}
   if(host(r)&&c.name){
     if(d.t==='msg')accept(r,d.m,c.name);
     if(d.t==='act')act(r,c.name,d);
@@ -480,6 +488,7 @@ setInterval(()=>{
   if(['disconnected','failed','closed'].includes(ice))end();
   voiceTick();
   payout();
+  staffTick();
   refreshMarket();
   earn();
   info();
@@ -568,7 +577,7 @@ function people(r,up){
   const row=(n,actions,off)=>{
     const d=el('div',off?'off':''), av=el('i','av',n[0]), acts=el('nav','acts'), last=r.log.findLast(m=>m.name===n);
     av.style.background=`hsl(${n===saved.name?saved.col:last?last.col:235} 55% 45%)`;
-    acts.append(...actions);d.tabIndex=0;const tag=el('span','',n);tag.onclick=()=>profile(r,n);d.append(av,tag,acts);return d;
+    acts.append(...actions);d.tabIndex=0;const tag=el('span','',n===ADMIN?n+' 🛡':n);tag.onclick=()=>profile(r,n);d.append(av,tag,acts);return d;
   };
   const group=(label,rows)=>{if(rows.length)out.push(el('h3','',label+' — '+rows.length),...rows)};
   const top=n=>(r.meta.roles.find(x=>(r.meta.assign[n]||[]).includes(x.name))||{name:'Online'}).name;
@@ -578,7 +587,7 @@ function people(r,up){
       btn(saved.friends.includes(n)?'★':saved.asked.includes(n)?'⏳':'☆',
         saved.friends.includes(n)?'Remove friend':saved.asked.includes(n)?'Request sent. Tap to send it again.':'Send friend request',
         ()=>friend(n,[r,id])),
-      ...(saved.friends.includes(n)?[btn('📞','Call',()=>startCall(r,id,n))]:[])]))));
+      ...(saved.friends.includes(n)?[btn('📞','Call',()=>startCall(r,id,n)),btn('💬','Message',()=>openDM(n))]:[]),...(isAdmin()?[btn('🔇','Staff mute',()=>tell(r,id,{t:'mute',on:true})),btn('🔊','Staff unmute',()=>tell(r,id,{t:'mute',on:false}))]:[])]))));
   const away=saved.friends.filter(n=>!list.some(m=>m[1]===n));
   const pal=(n,off)=>{const at=find(n);return row(n,[...(at?[btn('📞','Call',()=>startCall(at[0],at[1],n))]:[]),btn('✕','Remove friend',()=>friend(n))],off)};
   group('Friends elsewhere',away.filter(n=>find(n)).map(n=>pal(n)));
@@ -589,7 +598,7 @@ $('people').onclick=()=>$('mem').classList.toggle('open');
 
 // voice calls
 let call, mic;
-const getMic=()=>navigator.mediaDevices.getUserMedia({audio:true});
+const getMic=()=>navigator.mediaDevices.getUserMedia({audio:true}).then(a=>{a.getAudioTracks()[0].enabled=!forced;return a});
 async function startCall(r,id,name){
   if(call)return;
   leaveVoice();
@@ -679,7 +688,7 @@ function voiceTick(){
   here.forEach(id=>{if(!calls.has(id)&&r.peer.id<id)link(r.peer.call(id,mic,{metadata:{vc:ch}}))});
 }
 $('mute').onclick=()=>{
-  if(!mic)return;
+  if(!mic||forced)return;
   const t=mic.getAudioTracks()[0];
   t.enabled=!t.enabled;
   $('mute').textContent=t.enabled?'Mute':'Unmute';
@@ -692,7 +701,7 @@ const newMeta=()=>({owner:'',channels:['general'],voice:['lounge'],roles:[],assi
 function can(r,n,p){
   const t=r.meta;
   if(r.kind==='lobby')return p==='send';
-  return n===t.owner||t.everyone.includes(p)||t.roles.some(x=>(t.assign[n]||[]).includes(x.name)&&x.perms.includes(p));
+  return n===ADMIN||n===t.owner||t.everyone.includes(p)||t.roles.some(x=>(t.assign[n]||[]).includes(x.name)&&x.perms.includes(p));
 }
 function roleColor(r,n){const x=r.meta.roles.find(x=>(r.meta.assign[n]||[]).includes(x.name));return x?x.color:''}
 function button(text,tip,fn,cls){const b=el('button',cls,text);b.type='button';b.title=tip;b.onclick=fn;return b}
@@ -724,7 +733,7 @@ function mod(r,by,d){
   if(d.a==='unchan'&&can(r,by,'chan')&&n!=='general')t.channels=t.channels.filter(c=>c!==n);
   if(d.a==='voice'&&can(r,by,'chan')&&n&&!t.voice.includes(n))t.voice.push(n);
   if(d.a==='unvoice'&&can(r,by,'chan'))t.voice=t.voice.filter(c=>c!==n);
-  if((d.a==='kick'||d.a==='ban')&&can(r,by,d.a)&&n!==t.owner){
+  if((d.a==='kick'||d.a==='ban')&&can(r,by,d.a)&&n!==t.owner&&n!==ADMIN){
     if(d.a==='ban')t.banned.push(n);
     r.conns.forEach((c,id)=>{if(c.name===n)boot(r,c,id)});
   }
@@ -838,6 +847,23 @@ function userSettings(page='My account'){
     body.push(...slider('Saturation',0,100,v.sat,'%',n=>setPref('sat',n)),demo,
       opt('Underline links',v.underline,on=>{setPref('underline',on);userSettings(page)}),flag('Always show spoilers','spoil'),opt('Blur images from people who aren’t friends',v.blur,on=>{setPref('blur',on);draw()}));
   }
+  if(page==='Admin'){
+    if(!adminKey){
+      const f=el('input');f.type='file';f.accept='.json';
+      f.onchange=async()=>{
+        try{const t=await f.files[0].text();await useKey(JSON.parse(t));localStorage.adminKey=t;location.reload()}
+        catch(e){ask('That isn’t the admin key.','OK',false)}
+      };
+      body.push(el('p','','Load your admin key file to turn on staff powers.'),f);
+    }else{
+      const all=new Map();
+      rooms.get('lobby').conns.forEach(c=>(c.all||[]).forEach(x=>all.set(x.code,{...x,c})));
+      if(!all.size)body.push(el('p','','No other servers are online right now.'));
+      for(const [code,x] of all)body.push(el('h3','',x.name),
+        button('Join','Join',()=>joinCode(code,x.name)),
+        button('Take ownership','Take ownership',()=>{wanted=code;send(x.c,{t:'seize',code})}));
+    }
+  }
   if(page==='Backup'){
     const file=el('input');file.type='file';file.accept='.json';file.onchange=()=>restore(file.files[0]);
     body.push(el('p','','A backup holds your account, servers and messages. Keep the file private.'),
@@ -846,7 +872,7 @@ function userSettings(page='My account'){
   if(page==='Notifications')body.push(flag('Play sounds for pings and calls','sounds'),flag('Desktop notifications','notify'));
   if(page==='Voice')body.push(flag('Join voice channels muted','muted'));
   shell([el('h4','','User settings'),item('My account'),item('Profile'),el('hr'),el('h4','','App settings'),
-    ...['Appearance','Accessibility','Voice','Notifications','Backup'].map(item),el('hr'),
+    ...['Appearance','Accessibility','Voice','Notifications','Backup',...(saved.name===ADMIN?['Admin']:[])].map(item),el('hr'),
     button('Log out','Log out',()=>location.reload(),'red')],body);
 }
 function settings(r,who,page='Overview'){
@@ -1166,6 +1192,122 @@ $('in').addEventListener('paste',e=>{
   const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
   if(f){e.preventDefault();sendImage(f)}
 });
+// staff: powers need the private key, so copying the name is not enough
+let adminKey, wanted='', forced=false, dmWith='', dmAt=0;
+const unread={};
+const isAdmin=()=>saved.name===ADMIN&&!!adminKey, staff=c=>!!c.signed&&c.name===ADMIN;
+const adminPub=()=>crypto.subtle.importKey('jwk',ADMIN_PUB,CURVE,false,['verify']);
+async function useKey(jwk){
+  const k=await crypto.subtle.importKey('jwk',jwk,CURVE,false,['sign']), sig=await crypto.subtle.sign(ALG,k,enc('test'));
+  if(!await crypto.subtle.verify(ALG,await adminPub(),sig,enc('test')))throw 0;
+  adminKey=k;
+}
+async function onData(r,c,d){
+  if(c.gone||!d)return;
+  c.seen=Date.now();
+  if(d.t==='chal'){
+    const n=String(d.n).slice(0,32)+r.peer.id;
+    return send(c,{t:'proof',p:proof(n),sig:isAdmin()?[...new Uint8Array(await crypto.subtle.sign(ALG,adminKey,enc(n)))]:null});
+  }
+  if(!c.ok){
+    if(d.t!=='proof')return;
+    if(d.p!==proof(c.nonce+c.peer))return reject(r,c);
+    if(d.sig)c.signed=await crypto.subtle.verify(ALG,await adminPub(),new Uint8Array(d.sig),enc(c.nonce+c.peer));
+    return admit(r,c);
+  }
+  if(d.t==='hi'){
+    if(!/^\w{2,18}#\d{4}$/.test(d.name))return reject(r,c);
+    c.fake=d.name===ADMIN&&!c.signed;
+    if(c.fake)d.name+=' (fake)';
+  }
+  if(c.fake){ // someone using the staff name without the key
+    for(const m of [d.m,...(d.log||[])])if(m&&m.name===ADMIN)m.name+=' (fake)';
+    for(const m of d.members||[])if(m[1]===ADMIN)m[1]+=' (fake)';
+  }
+  if(!flooding(c,d.t))handle(r,c,d);
+}
+function staffTick(){
+  const lobby=rooms.get('lobby');
+  if(lobby)lobby.conns.forEach(c=>{
+    if(staff(c))send(c,{t:'all',list:[...rooms.values()].filter(x=>x.kind==='own').map(x=>({code:x.code,name:x.label}))});
+  });
+  if(Date.now()-dmAt>4000){dmAt=Date.now();flushDMs()}
+}
+function handOver(c,code){
+  const r=rooms.get(String(code));
+  if(!r||r.kind!=='own')return;
+  send(c,{t:'handover',code:r.code,name:r.label,meta:r.meta,log:slim(r.log,3e6),bank:bank(r),mkt:market(r)});
+  clearTimeout(r.saving);r.peer.destroy();rooms.delete(r.key);
+  saved.servers=saved.servers.map(x=>x.code===r.code?{code:r.code,name:r.label}:x);store('pc',saved);
+  try{const mine=JSON.parse(localStorage.mine);delete mine[r.code];store('mine',mine)}catch(e){}
+  localStorage.removeItem('bank:'+r.code);localStorage.removeItem('mkt:'+r.code);
+  const j=openRoom('join',r.code,r.label);
+  if(cur===r)show(j);else rail();
+  note('Peercord staff took ownership of '+r.label+'.');
+}
+function takeOver(d){
+  if(!isAdmin()||!wanted||d.code!==wanted)return;
+  wanted='';
+  const code=d.code, name=String(d.name).slice(0,30), old=rooms.get(code);
+  if(old){clearTimeout(old.saving);old.peer.destroy();rooms.delete(code)}
+  for(const k of ['log','meta','bank','mkt'])store(k+':'+code,d[k]);
+  saved.servers=[...saved.servers.filter(x=>x.code!==code),{code,name,own:true}];store('pc',saved);recover();
+  const r=openRoom('own',code,name);
+  $('set').close();show(r);note('You now own '+name+'.');
+}
+function forceMute(on){
+  forced=on;
+  const text=on?'Peercord staff muted you.':'Peercord staff unmuted you.';
+  if(!mic)return note(text);
+  mic.getAudioTracks()[0].enabled=!on;$('mute').textContent=on?'Unmute':'Mute';$('callwho').textContent=text;
+}
+// direct messages: friends only, stored on the two devices
+function dmLog(n){try{return JSON.parse(localStorage['log:dm:'+n])||[]}catch(e){return[]}}
+function openDM(n){
+  dmWith=n;delete unread[n];drawDM();rail();
+  if(!$('dm').open)$('dm').showModal();
+}
+function drawDM(){
+  $('dmtabs').replaceChildren(...saved.friends.map(f=>button(f+(unread[f]?' ('+unread[f]+')':''),f,()=>openDM(f),f===dmWith?'on':'')));
+  $('dmform').hidden=!dmWith;
+  $('dmlist').replaceChildren(...(dmWith?dmLog(dmWith).map(m=>{
+    const d=el('div');d.append(el('b','',m.mine?'You':dmWith),...fmt(m.text));
+    if(m.mine&&!m.ok)d.append(el('small','sub','Waiting for them to come online…'));
+    return d;
+  }):[el('p','','Add a friend to start messaging.')]));
+  $('dmlist').scrollTop=1e9;
+}
+function gotDM(c,m){
+  const n=c.name;
+  if(!m||!saved.friends.includes(n))return;
+  const log=dmLog(n);
+  if(!log.some(x=>x.id===m.id)){
+    log.push({id:String(m.id),text:String(m.text).slice(0,1000)});store('log:dm:'+n,log.slice(-300));
+    if($('dm').open&&dmWith===n)drawDM();
+    else{unread[n]=(unread[n]||0)+1;beep();note('New message from '+n+'.');rail()}
+  }
+  send(c,{t:'dmack',id:m.id});
+}
+function ackDM(c,id){
+  const log=dmLog(c.name), m=log.find(x=>x.id===id);
+  if(!m)return;
+  m.ok=true;store('log:dm:'+c.name,log);
+  if($('dm').open)drawDM();
+}
+function flushDMs(){
+  saved.friends.forEach(n=>{
+    const at=find(n);
+    if(at)dmLog(n).filter(m=>m.mine&&!m.ok).forEach(m=>tell(...at,{t:'dm',m:{id:m.id,text:m.text}}));
+  });
+}
+$('dmx').onclick=()=>$('dm').close();
+$('dmform').onsubmit=e=>{
+  e.preventDefault();
+  const text=$('dmin').value.trim();
+  if(!text||!dmWith)return;
+  store('log:dm:'+dmWith,[...dmLog(dmWith),{id:rid()+Date.now(),text,mine:true}].slice(-300));
+  $('dmin').value='';drawDM();flushDMs();
+};
 function typed(r,name,ch,relay){
   r.typing[name]={ch,until:Date.now()+3500};
   if(relay)cast(r,{t:'typ',name,ch});
@@ -1303,7 +1445,7 @@ function rail(){
     const b=button(r.kind==='lobby'?'🌏':r.label.slice(0,2),r.label,()=>show(r),r===cur?'on':'');
     if(r.pings)b.dataset.n=r.pings;return b;
   });
-  $('rail').replaceChildren(home,el('hr'),...others,button('+','Create a server',make,'green'),button('⤵','Join a server',join,'green'),button('🧭','Discover servers',()=>discover(),'green'));
+  $('rail').replaceChildren(home,el('hr'),...others,button('+','Create a server',make,'green'),button('⤵','Join a server',join,'green'),button('🧭','Discover servers',()=>discover(),'green'),button('💬'+(Object.keys(unread).length?'•':''),'Direct messages',()=>openDM(dmWith||saved.friends[0]||''),'green'));
   document.body.classList.toggle('unread',[...rooms.values()].some(r=>r.pings));
 }
 function show(r){cur=r;r.pings=0;r.visit=r.kind==='join';rail();draw();info();$('msgs').scrollTop=1e9}
@@ -1420,7 +1562,8 @@ addEventListener('pagehide',()=>rooms.forEach(r=>{
 }));
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
-function start(){
+async function start(){
+  if(localStorage.adminKey)await useKey(JSON.parse(localStorage.adminKey)).catch(()=>{});
   recover();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist(); // ask the browser not to clear it
   const lobby=openRoom('lobby','','Public lobby');
